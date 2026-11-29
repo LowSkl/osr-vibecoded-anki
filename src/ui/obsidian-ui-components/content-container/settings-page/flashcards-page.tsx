@@ -137,6 +137,21 @@ export class FlashcardsPage extends SettingsPage {
                     );
             })
             .addSetting((setting: Setting) => {
+                setting
+                    .setName("Type your answer before revealing it")
+                    .setDesc(
+                        "Study mode for question/answer cards: type what you remember, then compare it with the real answer. Missing and extra words are marked and a rating is suggested (never Easy). Retrieval with feedback beats just looking at the answer.",
+                    )
+                    .addToggle((toggle) =>
+                        toggle
+                            .setValue(this.settingsManager.settings.typeInAnswer)
+                            .onChange(async (value) => {
+                                this.settingsManager.settings.typeInAnswer = value;
+                                await this.settingsManager.save();
+                            }),
+                    );
+            })
+            .addSetting((setting: Setting) => {
                 setting.setName(t("REVIEW_CARD_ORDER_WITHIN_DECK")).addDropdown((dropdown) =>
                     dropdown
                         .addOptions({

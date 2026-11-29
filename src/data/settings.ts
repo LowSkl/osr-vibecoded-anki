@@ -87,6 +87,20 @@ export interface SRSettings {
     cardCommentOnSameLine: boolean;
     scheduleDataVaultLocation: string;
 
+    // anki sync
+    ankiConnectUrl: string;
+    ankiApiKey: string;
+    ankiRootDeck: string;
+    ankiModelPrefix: string;
+    ankiTagPrefix: string;
+    ankiStripRootTag: boolean;
+    ankiIncludeContext: boolean;
+    ankiDeleteOrphans: boolean;
+    ankiSyncReviews: boolean;
+
+    // study modes
+    typeInAnswer: boolean;
+
     // logging
     showSchedulingDebugMessages: boolean;
     showParserDebugMessages: boolean;
@@ -176,6 +190,20 @@ export const DEFAULT_SETTINGS: SRSettings = {
     dataStore: StorageType.NOTES,
     cardCommentOnSameLine: false,
     scheduleDataVaultLocation: "Spaced Repetition",
+
+    // anki sync
+    ankiConnectUrl: "http://127.0.0.1:8765",
+    ankiApiKey: "",
+    ankiRootDeck: "Obsidian",
+    ankiModelPrefix: "Obsidian",
+    ankiTagPrefix: "obsidian",
+    ankiStripRootTag: true,
+    ankiIncludeContext: true,
+    ankiDeleteOrphans: false,
+    ankiSyncReviews: false,
+
+    // study modes
+    typeInAnswer: false,
 
     // logging
     showSchedulingDebugMessages: false,

@@ -9,6 +9,7 @@ import type SRPlugin from "src/main";
 import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
+import { AnswerComparison, compareAnswers } from "src/study/answer-comparison";
 import ContextSectionComponent from "src/ui/obsidian-ui-components/content-container/card-container/context-section/context-section";
 import ResponseSectionComponent from "src/ui/obsidian-ui-components/content-container/card-container/response-section/response-section";
 import CardToolbarComponent from "src/ui/obsidian-ui-components/content-container/card-container/toolbar/toolbar";
@@ -38,6 +39,9 @@ export class CardContainer {
     private pendingResumeTimeout: number | null = null;
 
     private response: ResponseSectionComponent;
+
+    // "Type your answer" study mode: the input of the card currently shown (null otherwise)
+    private typeInEl: HTMLTextAreaElement | null = null;
 
     private clozeInputs: NodeListOf<HTMLInputElement> | null = null;
     private clozeAnswers: NodeListOf<Element> | null = null;
@@ -170,6 +174,7 @@ export class CardContainer {
         this._updateInfoBar(sessionData, settings.flashcardCardOrder);
 
         // Update card content
+        this.typeInEl = null;
         await this.drawCardFrontContent(sessionData, settings);
 
         // Update response buttons
@@ -185,6 +190,68 @@ export class CardContainer {
             if (firstInput) {
                 firstInput.focus();
             }
+        } else if (settings.typeInAnswer) {
+            // Study mode: recall by typing, before the answer is revealed
+            this.drawTypeInInput();
+        }
+    }
+
+    /** Adds an answer box under the question. Enter reveals the answer, Shift+Enter adds a line. */
+    private drawTypeInInput(): void {
+        const wrapper = this.content.createDiv({ cls: "sr-typein" });
+        const input = wrapper.createEl("textarea", {
+            cls: "sr-typein-input",
+            attr: { rows: "2", placeholder: "Type your answer, then press Enter…" },
+        });
+        input.addEventListener("keydown", (e: KeyboardEvent) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                input.blur();
+                this.showAnswerHandler();
+            }
+        });
+        this.typeInEl = input;
+        input.focus();
+    }
+
+    /** Shows how the typed answer compares with the real one, above the real answer. */
+    private drawTypeInResult(comparison: AnswerComparison, typedNothing: boolean): void {
+        const box = this.content.createDiv({ cls: "sr-typein-result" });
+
+        if (typedNothing) {
+            box.createDiv({ cls: "sr-typein-label", text: "You did not type an answer." });
+            return;
+        }
+
+        const verdict = comparison.exact
+            ? "✓ Matches"
+            : comparison.suggestion === "good"
+              ? "≈ Almost"
+              : comparison.suggestion === "hard"
+                ? "~ Partly right"
+                : "✗ Not quite";
+        box.createDiv({
+            cls: ["sr-typein-verdict", `sr-typein-${comparison.suggestion ?? "none"}`],
+            text: `${verdict} (${Math.round(comparison.similarity * 100)}%)`,
+        });
+
+        const typedLine = box.createDiv({ cls: "sr-typein-line" });
+        typedLine.createSpan({ cls: "sr-typein-label", text: "Your answer: " });
+        for (const segment of comparison.typedSegments) {
+            typedLine.createSpan({
+                cls: segment.kind === "extra" ? "sr-typein-extra" : "sr-typein-same",
+                text: `${segment.text} `,
+            });
+        }
+
+        if (comparison.missingWords.length > 0) {
+            const missingLine = box.createDiv({ cls: "sr-typein-line" });
+            missingLine.createSpan({ cls: "sr-typein-label", text: "Missing: " });
+            missingLine.createSpan({
+                cls: "sr-typein-missing",
+                text: comparison.missingWords.join(" · "),
+            });
         }
     }
 
@@ -348,11 +415,22 @@ export class CardContainer {
 
         this.toolbar.setResetButtonDisabled(false);
 
+        // Study mode "type your answer": read what was typed before the front is redrawn
+        const typedAnswer: string | null = this.typeInEl ? this.typeInEl.value : null;
+        this.typeInEl = null;
+        const comparison: AnswerComparison | null =
+            typedAnswer !== null
+                ? compareAnswers(sessionData.cardData.currentCard.back, typedAnswer)
+                : null;
+
         // Show answer text
         if (sessionData.currentQuestion.questionType !== CardType.Cloze) {
             await this.drawCardFrontContent(sessionData, settings);
             const hr: HTMLElement = activeDocument.createElement("hr");
             this.content.appendChild(hr);
+            if (comparison !== null && typedAnswer !== null) {
+                this.drawTypeInResult(comparison, typedAnswer.trim() === "");
+            }
         } else {
             this.content.empty();
             this.drawCardContext(sessionData, settings);
@@ -386,7 +464,12 @@ export class CardContainer {
         // NEW: restore keyboard focus after cloze confirmation
         if (this.plugin.uiManager === null) throw new Error("UI manager not initialized!!!");
         this.plugin.uiManager.setSRViewInFocus(true);
-        this.response.againButton.buttonEl.focus();
+        // Highlight the grade suggested by the typed answer (never Easy: that is the learner's call)
+        const suggested = this.response.markSuggested(
+            comparison?.suggestion ?? null,
+            reviewMode === FlashcardReviewMode.Cram,
+        );
+        (suggested ?? this.response.againButton).buttonEl.focus();
     }
 
     private _keydownHandler = (e: KeyboardEvent) => {

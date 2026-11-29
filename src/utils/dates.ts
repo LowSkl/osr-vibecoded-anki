@@ -218,6 +218,21 @@ export let globalDateProvider: IDateProvider = new LiveDateProvider();
 
 const originDate: string = "2023-09-06";
 
+/**
+ * Runs `fn` with `provider` as the global date provider, then restores the previous one.
+ * `fn` MUST be synchronous: an await inside would let unrelated code observe the override.
+ * Used to calculate a schedule "as of" a past moment (e.g. when replaying an Anki review).
+ */
+export function runWithDateProvider<T>(provider: IDateProvider, fn: () => T): T {
+    const previous = globalDateProvider;
+    globalDateProvider = provider;
+    try {
+        return fn();
+    } finally {
+        globalDateProvider = previous;
+    }
+}
+
 export function setupStaticDateProvider(dateStr: string) {
     globalDateProvider = StaticDateProvider.fromDateStr(dateStr);
 }

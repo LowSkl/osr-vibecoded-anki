@@ -1,5 +1,6 @@
 import { Notice } from "obsidian";
 
+import { recordReviewForAnki } from "src/anki/review-hook";
 import { TICKS_PER_DAY } from "src/data/constants";
 import { DataStore } from "src/data/data-store/base/data-store";
 import { Card } from "src/data/data-structures/card/card";
@@ -294,6 +295,9 @@ export class FlashcardReviewSequencer implements IFlashcardReviewSequencer {
 
             // Update the source file with the updated schedule
             await DataStore.getInstance().writeSchedule(this.currentQuestion);
+
+            // Queue the grade for the next Anki sync (no-op unless review syncing is enabled)
+            recordReviewForAnki(this.currentQuestion, this.currentCard, response);
 
             if (oldSchedule) {
                 const now: number = globalDateProvider.now.valueOf();

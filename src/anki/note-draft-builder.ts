@@ -1,0 +1,156 @@
+import { CLOZE_EXTRA_FIELD, contentFieldNames } from "src/anki/anki-models";
+import { AnkiMediaRef, AnkiNoteDraft, AnkiNoteKind, FIELD_SOURCE } from "src/anki/anki-types";
+import { convertToAnkiCloze } from "src/anki/cloze-converter";
+import { escapeHtml, markdownToAnkiHtml } from "src/anki/markdown-to-anki-html";
+import { hashToString } from "src/anki/obsidian-id";
+
+/** Plain data describing one Obsidian question; the Obsidian-coupled adapter fills it in. */
+export interface QuestionInput {
+    obsidianId: string | null;
+    type: AnkiNoteKind;
+    /** basic / reversed */
+    front?: string;
+    back?: string;
+    /** cloze: the raw question text, still containing the plugin's cloze markers */
+    clozeText?: string;
+    clozePatterns?: string[];
+    /** Deck path from the flashcard tag / folder, e.g. ["flashcards", "science", "physics"] */
+    topicPath: string[];
+    notePath: string;
+    noteBasename: string;
+    lineNo: number;
+    /** obsidian://open?... link back to the note */
+    sourceUri?: string;
+    /** heading chain above the question */
+    context?: string[];
+}
+
+export interface DraftOptions {
+    rootDeck: string;
+    /** First path segments that are only the flashcard marker (e.g. "flashcards") and are dropped. */
+    stripRootTags: string[];
+    tagPrefix: string;
+    includeContext: boolean;
+}
+
+export type DraftResult =
+    | { ok: true; draft: AnkiNoteDraft }
+    | { ok: false; reason: "empty-card" | "unsupported-cloze"; detail: string };
+
+export function buildDraft(input: QuestionInput, options: DraftOptions): DraftResult {
+    const media: AnkiMediaRef[] = [];
+    const fields: Record<string, string> = {};
+    let cardOrds: number[] | null = input.type === "reversed" ? [0, 1] : [0];
+
+    const convert = (md: string): string => {
+        const r = markdownToAnkiHtml(md);
+        media.push(...r.media);
+        return r.html;
+    };
+
+    if (input.type === "cloze") {
+        const raw = input.clozeText ?? "";
+        const result = convertToAnkiCloze(raw, input.clozePatterns ?? []);
+        if (result.ok === false) {
+            return {
+                ok: false,
+                reason: result.reason === "no-cloze" ? "empty-card" : "unsupported-cloze",
+                detail: describeClozeFailure(result.reason),
+            };
+        }
+        // Simplified clozes: the i-th deletion is the i-th card in both worlds. With explicit
+        // numbers the order of the plugin's cards is not guaranteed to match Anki's ordinals.
+        cardOrds = result.explicitNumbers
+            ? null
+            : Array.from({ length: result.clozeCount }, (_, i) => i);
+        fields["Text"] = convert(result.text);
+        fields[CLOZE_EXTRA_FIELD] = "";
+    } else {
+        const front = (input.front ?? "").trim();
+        const back = (input.back ?? "").trim();
+        if (front === "" || back === "") {
+            return { ok: false, reason: "empty-card", detail: "front or back is empty" };
+        }
+        fields["Front"] = convert(front);
+        fields["Back"] = convert(back);
+    }
+
+    fields[FIELD_SOURCE] = buildSourceHtml(input, options.includeContext);
+
+    const ordered = contentFieldNames(input.type).map((name) => fields[name] ?? "");
+    const syncHash = hashToString(JSON.stringify([input.type, ordered]));
+
+    return {
+        ok: true,
+        draft: {
+            obsidianId: input.obsidianId,
+            kind: input.type,
+            deckName: deckNameFromTopicPath(input.topicPath, options.rootDeck, options.stripRootTags),
+            fields,
+            tags: buildTags(input.noteBasename, options.tagPrefix),
+            media: dedupeMedia(media),
+            syncHash,
+            cardOrds,
+            sourcePath: input.notePath,
+            lineNo: input.lineNo,
+        },
+    };
+}
+
+function describeClozeFailure(reason: string): string {
+    switch (reason) {
+        case "no-cloze":
+            return "no cloze deletion found";
+        case "unsupported-overlap":
+            return "generalised overlapping clozes (a/h/s) have no Anki equivalent";
+        case "mixed-numbering":
+            return "numbered and un-numbered clozes are mixed in one card";
+        default:
+            return "cloze numbers must be 1 or greater";
+    }
+}
+
+function buildSourceHtml(input: QuestionInput, includeContext: boolean): string {
+    const parts = [input.noteBasename];
+    if (includeContext && input.context && input.context.length > 0) parts.push(...input.context);
+    const label = escapeHtml(parts.join(" › "));
+    if (!input.sourceUri) return label;
+    return `<a href="${escapeHtml(input.sourceUri).replace(/"/g, "&quot;")}">${label}</a>`;
+}
+
+/**
+ * ["flashcards","science","physics"] + root "Obsidian" -> "Obsidian::science::physics"
+ * Anki uses "::" as the sub-deck separator.
+ */
+export function deckNameFromTopicPath(
+    path: string[],
+    rootDeck: string,
+    stripRootTags: string[],
+): string {
+    const segments = [...path];
+    if (segments.length > 0 && stripRootTags.includes(segments[0])) segments.shift();
+    const clean = [rootDeck, ...segments].map(sanitizeDeckSegment).filter((s) => s.length > 0);
+    return clean.length > 0 ? clean.join("::") : "Obsidian";
+}
+
+function sanitizeDeckSegment(s: string): string {
+    return s.replace(/["*:]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Anki tags cannot contain spaces. */
+export function buildTags(noteBasename: string, tagPrefix: string): string[] {
+    const prefix = tagPrefix.trim().replace(/\s+/g, "_");
+    if (prefix === "") return [];
+    const note = noteBasename.trim().replace(/[\s:]+/g, "_");
+    return note === "" ? [prefix] : [prefix, `${prefix}::${note}`];
+}
+
+function dedupeMedia(media: AnkiMediaRef[]): AnkiMediaRef[] {
+    const seen = new Set<string>();
+    return media.filter((m) => {
+        const key = `${m.filename}|${m.linkTarget}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}

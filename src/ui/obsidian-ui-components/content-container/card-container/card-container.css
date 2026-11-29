@@ -61,3 +61,63 @@
         }
     }
 }
+
+
+/* MARK: Study mode - type your answer */
+
+.sr-typein {
+    margin-top: var(--size-4-3);
+}
+
+.sr-typein-input {
+    width: 100%;
+    resize: vertical;
+    font-size: var(--font-text-size);
+}
+
+.sr-typein-result {
+    margin: var(--size-4-2) 0;
+    padding: var(--size-4-2) var(--size-4-3);
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+}
+
+.sr-typein-verdict {
+    font-weight: var(--font-semibold);
+    margin-bottom: var(--size-4-1);
+}
+
+.sr-typein-good {
+    color: var(--text-success);
+}
+
+.sr-typein-hard {
+    color: var(--text-warning);
+}
+
+.sr-typein-again {
+    color: var(--text-error);
+}
+
+.sr-typein-label {
+    color: var(--text-muted);
+}
+
+.sr-typein-extra {
+    color: var(--text-error);
+    text-decoration: line-through;
+}
+
+.sr-typein-same {
+    color: var(--text-success);
+}
+
+.sr-typein-missing {
+    color: var(--text-error);
+    font-weight: var(--font-semibold);
+}
+
+.sr-response .sr-suggested {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 2px;
+}

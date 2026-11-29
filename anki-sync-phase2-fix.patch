@@ -1,0 +1,233 @@
+diff --git a/src/anki/anki-report-modal.ts b/src/anki/anki-report-modal.ts
+index e9a61cb..d66e0e0 100644
+--- a/src/anki/anki-report-modal.ts
++++ b/src/anki/anki-report-modal.ts
+@@ -1,5 +1,6 @@
+ import { App, Modal } from "obsidian";
+ 
++import { reviewStatusLines } from "src/anki/report-text";
+ import { SyncReport } from "src/anki/sync-engine";
+ import { summarizePlan } from "src/anki/sync-planner";
+ 
+@@ -36,24 +37,9 @@ export class AnkiReportModal extends Modal {
+             });
+         }
+ 
+-        if (report.reviews) {
+-            const r = report.reviews;
+-            contentEl.createEl("h4", { text: "Review history" });
+-            contentEl.createEl("p", {
+-                text: r.dryRun
+-                    ? `Would apply ${r.pulledReviews} review(s) from Anki to ${r.pulledCards} card(s) and send ${r.pushedReviews} review(s) to Anki.`
+-                    : `Applied ${r.pulledReviews} review(s) from Anki to ${r.pulledCards} card(s); sent ${r.pushedReviews} review(s) to Anki.`,
+-            });
+-            if (r.waiting > 0) {
+-                contentEl.createEl("p", {
+-                    text: `${r.waiting} review(s) are waiting for their card to appear in Anki.`,
+-                });
+-            }
+-            if (r.discarded > 0) {
+-                contentEl.createEl("p", {
+-                    text: `${r.discarded} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.`,
+-                });
+-            }
++        contentEl.createEl("h4", { text: "Review history" });
++        for (const line of reviewStatusLines(report.reviews, report.reviewsEnabled, report.reviewError)) {
++            contentEl.createEl("p", { text: line });
+         }
+ 
+         this.list("Will be created", report.plan.create.map((d) => `${d.sourcePath}:${d.lineNo + 1}`));
+diff --git a/src/anki/anki-sync-service.ts b/src/anki/anki-sync-service.ts
+index 6ab996d..1501f3e 100644
+--- a/src/anki/anki-sync-service.ts
++++ b/src/anki/anki-sync-service.ts
+@@ -63,7 +63,11 @@ export class AnkiSyncService {
+ 
+     constructor(private readonly plugin: SRPlugin) {
+         const adapter = plugin.app.vault.adapter;
+-        const statePath = (): string => normalizePath(`${plugin.manifest.dir}/${STATE_FILE_NAME}`);
++        // `manifest.dir` is optional in Obsidian's typings; fall back to the standard location.
++        const statePath = (): string =>
++            normalizePath(
++                `${plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`}/${STATE_FILE_NAME}`,
++            );
+         this.stateStore = new ReviewSyncStateStore({
+             read: async () => ((await adapter.exists(statePath())) ? adapter.read(statePath()) : null),
+             write: async (text) => adapter.write(statePath(), text),
+@@ -117,9 +121,24 @@ export class AnkiSyncService {
+             );
+             report.problems.unshift(...collected.problems);
+ 
+-            if (this.settings.ankiSyncReviews) {
+-                report.reviews = await this.syncReviews(collected, dryRun);
+-                report.problems.push(...report.reviews.problems);
++            report.reviewsEnabled = this.settings.ankiSyncReviews;
++            if (report.reviewsEnabled) {
++                try {
++                    report.reviews = await this.syncReviews(collected, dryRun);
++                    report.problems.push(...report.reviews.problems);
++                } catch (e) {
++                    // Content is already synchronised; do not hide that behind a failure notice.
++                    console.error("SR Anki review sync failed:", e);
++                    report.reviewError = e instanceof Error ? e.message : String(e);
++                }
++            }
++
++            // Block ids and schedules were written to notes behind the plugin's back: refresh its
++            // in-memory deck tree so an open or next review session sees them.
++            const touchedNotes =
++                collected.newIdCount > 0 || (report.reviews?.pulledReviews ?? 0) > 0;
++            if (!dryRun && touchedNotes) {
++                await this.plugin.dataManager.sync();
+             }
+ 
+             new AnkiReportModal(this.plugin.app, report, collected.newIdCount).open();
+@@ -169,11 +188,6 @@ export class AnkiSyncService {
+             applyPulled,
+             { dryRun },
+         );
+-
+-        // Schedules were rewritten behind the plugin's back: refresh its deck tree.
+-        if (!dryRun && report.pulledReviews > 0) {
+-            await this.plugin.dataManager.sync();
+-        }
+         return report;
+     }
+ 
+diff --git a/src/anki/report-text.ts b/src/anki/report-text.ts
+new file mode 100644
+index 0000000..e1a0666
+--- /dev/null
++++ b/src/anki/report-text.ts
+@@ -0,0 +1,54 @@
++import { ReviewSyncReport } from "src/anki/review-sync-engine";
++
++/**
++ * Human-readable status of the review-history part of a sync. The report window always shows
++ * these lines, so it is obvious whether review sync ran, was switched off, or failed.
++ */
++export function reviewStatusLines(
++    reviews: ReviewSyncReport | undefined,
++    enabled: boolean,
++    error?: string,
++): string[] {
++    if (error) {
++        return [
++            `Review history could NOT be synchronised: ${error}`,
++            "Card content was synchronised normally.",
++        ];
++    }
++    if (!enabled || !reviews) {
++        return [
++            "Review history sync is OFF, so reviews are not exchanged with Anki. " +
++                "Turn on “Sync review history with Anki” in Settings → Data → Anki sync.",
++        ];
++    }
++
++    const lines: string[] = [];
++    const nothing =
++        reviews.pulledReviews === 0 &&
++        reviews.pushedReviews === 0 &&
++        reviews.waiting === 0 &&
++        reviews.discarded === 0;
++
++    if (reviews.dryRun) {
++        lines.push(
++            nothing
++                ? "Review history: no new reviews on either side."
++                : `Review history: would apply ${reviews.pulledReviews} review(s) from Anki to ${reviews.pulledCards} card(s) and send ${reviews.pushedReviews} review(s) to Anki.`,
++        );
++    } else {
++        lines.push(
++            nothing
++                ? "Review history: no new reviews on either side."
++                : `Review history: applied ${reviews.pulledReviews} review(s) from Anki to ${reviews.pulledCards} card(s); sent ${reviews.pushedReviews} review(s) to Anki.`,
++        );
++    }
++    if (reviews.waiting > 0) {
++        lines.push(`${reviews.waiting} review(s) are waiting for their card to appear in Anki.`);
++    }
++    if (reviews.discarded > 0) {
++        lines.push(
++            `${reviews.discarded} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.`,
++        );
++    }
++    return lines;
++}
+diff --git a/src/anki/sync-engine.ts b/src/anki/sync-engine.ts
+index ddddb00..b7def39 100644
+--- a/src/anki/sync-engine.ts
++++ b/src/anki/sync-engine.ts
+@@ -32,8 +32,12 @@ export interface SyncReport {
+     mediaStored: number;
+     /** Problems found while planning plus failures that happened while executing. */
+     problems: SyncProblem[];
+-    /** Present when review syncing is enabled. */
++    /** Present when review syncing is enabled and succeeded. */
+     reviews?: ReviewSyncReport;
++    /** Whether the user enabled review syncing for this run. */
++    reviewsEnabled: boolean;
++    /** Set when review syncing was enabled but failed (content sync still completed). */
++    reviewError?: string;
+ }
+ 
+ const ADD_CHUNK = 50;
+@@ -82,6 +86,7 @@ export async function runSync(
+         deleted: 0,
+         mediaStored: 0,
+         problems: [...plan.problems],
++        reviewsEnabled: false,
+     };
+     if (options.dryRun) return report;
+ 
+diff --git a/tests/unit/anki/report-text.test.ts b/tests/unit/anki/report-text.test.ts
+new file mode 100644
+index 0000000..923fcb3
+--- /dev/null
++++ b/tests/unit/anki/report-text.test.ts
+@@ -0,0 +1,45 @@
++import { reviewStatusLines } from "src/anki/report-text";
++import { ReviewSyncReport } from "src/anki/review-sync-engine";
++
++const report = (over: Partial<ReviewSyncReport> = {}): ReviewSyncReport => ({
++    dryRun: false, pulledReviews: 0, pulledCards: 0, pushedReviews: 0, waiting: 0, discarded: 0, problems: [], ...over,
++});
++
++describe("reviewStatusLines", () => {
++    test("disabled is stated explicitly, with where to switch it on", () => {
++        const lines = reviewStatusLines(undefined, false);
++        expect(lines).toHaveLength(1);
++        expect(lines[0]).toContain("OFF");
++        expect(lines[0]).toContain("Settings → Data → Anki sync");
++    });
++
++    test("an error is reported and says content was still synchronised", () => {
++        const lines = reviewStatusLines(undefined, true, "unsupported action: getReviewsOfCards");
++        expect(lines[0]).toContain("could NOT be synchronised");
++        expect(lines[0]).toContain("getReviewsOfCards");
++        expect(lines[1]).toContain("Card content was synchronised");
++    });
++
++    test("an error wins over everything else", () => {
++        expect(reviewStatusLines(report(), true, "x")[0]).toContain("NOT");
++    });
++
++    test("enabled but nothing to exchange", () => {
++        expect(reviewStatusLines(report(), true)).toEqual(["Review history: no new reviews on either side."]);
++        expect(reviewStatusLines(report({ dryRun: true }), true)).toEqual(["Review history: no new reviews on either side."]);
++    });
++
++    test("dry run wording differs from the real run", () => {
++        const dry = reviewStatusLines(report({ dryRun: true, pulledReviews: 2, pulledCards: 1, pushedReviews: 3 }), true);
++        expect(dry[0]).toBe("Review history: would apply 2 review(s) from Anki to 1 card(s) and send 3 review(s) to Anki.");
++        const real = reviewStatusLines(report({ pulledReviews: 2, pulledCards: 1, pushedReviews: 3 }), true);
++        expect(real[0]).toBe("Review history: applied 2 review(s) from Anki to 1 card(s); sent 3 review(s) to Anki.");
++    });
++
++    test("waiting and discarded are explained", () => {
++        const lines = reviewStatusLines(report({ waiting: 2, discarded: 1 }), true);
++        expect(lines).toHaveLength(3);
++        expect(lines[1]).toContain("waiting");
++        expect(lines[2]).toContain("explicitly numbered cloze");
++    });
++});

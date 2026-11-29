@@ -1,10 +1,12 @@
 import { Platform, TFile } from "obsidian";
 
+import { AnkiSyncService } from "src/anki/anki-sync-service";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import SRPlugin from "src/main";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
+import { BlurtModal } from "src/study/blurt-modal";
 import { UIManager, UIState } from "src/ui/ui-manager";
 import EmulatedPlatform from "src/utils/platform-detector";
 
@@ -12,9 +14,11 @@ export class CommandManager {
     private plugin: SRPlugin;
     private settingsManager: SettingsManager;
     private uiManager: UIManager;
+    public readonly ankiSyncService: AnkiSyncService;
 
     constructor(plugin: SRPlugin, settingsManager: SettingsManager, uiManager: UIManager) {
         this.plugin = plugin;
+        this.ankiSyncService = new AnkiSyncService(plugin);
         this.settingsManager = settingsManager;
         this.uiManager = uiManager;
     }
@@ -300,6 +304,22 @@ export class CommandManager {
      */
     private addPluginCommands() {
         this.plugin.addCommand({
+            id: "srs-anki-sync",
+            name: "Sync flashcards to Anki",
+            callback: async () => {
+                if (this.plugin.isInitialized) await this.ankiSyncService.run(false);
+            },
+        });
+
+        this.plugin.addCommand({
+            id: "srs-anki-sync-dry-run",
+            name: "Preview Anki sync (dry run, changes nothing)",
+            callback: async () => {
+                if (this.plugin.isInitialized) await this.ankiSyncService.run(true);
+            },
+        });
+
+        this.plugin.addCommand({
             id: "srs-note-review-open-note",
             name: t("OPEN_NOTE_FOR_REVIEW"),
             callback: async () => {
@@ -427,6 +447,25 @@ export class CommandManager {
 
                 if (!checking) {
                     void this.uiManager.openDeckContainer(FlashcardReviewMode.Cram, openFile);
+                }
+                return true;
+            },
+        });
+
+        this.plugin.addCommand({
+            id: "srs-blurt-active-note",
+            name: "Blurting: recall the active note from memory",
+            repeatable: false,
+            checkCallback: (checking: boolean) => {
+                const openFile: TFile | null = this.plugin.app.workspace.getActiveFile();
+
+                if (openFile === null || openFile.extension !== "md" || !this.plugin.isInitialized)
+                    return false;
+
+                if (!checking) {
+                    void this.plugin.app.vault.cachedRead(openFile).then((text: string) => {
+                        new BlurtModal(this.plugin.app, openFile, text).open();
+                    });
                 }
                 return true;
             },

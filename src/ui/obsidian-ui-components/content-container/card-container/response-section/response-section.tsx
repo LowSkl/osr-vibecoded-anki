@@ -68,7 +68,40 @@ export default class ResponseSectionComponent {
         });
     }
 
+    private clearSuggested() {
+        for (const button of [this.againButton, this.hardButton, this.goodButton, this.easyButton]) {
+            button.buttonEl.removeClass("sr-suggested");
+        }
+    }
+
+    /**
+     * Highlights the button matching a suggested grade (from the type-in answer check) and
+     * returns it. In cram mode only Again and Easy exist, so "good" maps to Easy and everything
+     * else to Again. Passing null clears the highlight.
+     */
+    public markSuggested(
+        grade: "again" | "hard" | "good" | null,
+        isCram: boolean,
+    ): SRResponseButtonComponent | null {
+        this.clearSuggested();
+        if (grade === null) return null;
+
+        let button: SRResponseButtonComponent;
+        if (isCram) {
+            button = grade === "good" ? this.easyButton : this.againButton;
+        } else if (grade === "again") {
+            button = this.againButton;
+        } else if (grade === "hard") {
+            button = this.hardButton;
+        } else {
+            button = this.goodButton;
+        }
+        button.buttonEl.addClass("sr-suggested");
+        return button;
+    }
+
     public resetResponseButtons() {
+        this.clearSuggested();
         // Sets all buttons in to their default state
         if (this.responseEl.hasClass("sr-is-hidden")) {
             this.responseEl.removeClass("sr-is-hidden");

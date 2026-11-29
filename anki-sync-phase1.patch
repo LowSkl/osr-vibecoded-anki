@@ -1,0 +1,3125 @@
+diff --git a/docs/docs/en/anki-sync.md b/docs/docs/en/anki-sync.md
+new file mode 100644
+index 0000000..b7389ca
+--- /dev/null
++++ b/docs/docs/en/anki-sync.md
+@@ -0,0 +1,66 @@
++# Anki Sync
++
++Copies your flashcards to [Anki](https://apps.ankiweb.net/) through the
++[AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, so that you can also review them
++in Anki (desktop, AnkiDroid, AnkiMobile) and use Anki features such as image occlusion add-ons,
++filtered decks or the FSRS optimizer.
++
++!!! warning "Status: content sync only"
++    This is **phase 1**. Card *content* flows Obsidian → Anki. Scheduling data is **not** merged:
++    reviews done in Obsidian and in Anki are tracked separately. Review-log merging is planned.
++
++## Setup
++
++1. In Anki (desktop) install the AnkiConnect add-on (code `2055492159`) and restart Anki.
++2. In the plugin settings open **Data → Anki sync** and press **Test connection**.
++3. Run the command **Preview Anki sync (dry run, changes nothing)**.
++4. If the preview looks right run **Sync flashcards to Anki**.
++
++Anki has to be running during a sync. On mobile Obsidian `127.0.0.1` is the phone itself, so the sync
++works only if you point the URL at a computer that runs Anki (and allow that origin in AnkiConnect's
++configuration).
++
++## What happens on the first real sync
++
++- Every card gets an id appended to its line in your note, for example
++  `What is ATP? :: Adenosine triphosphate ^sr-id-k3j9x0abcd`. This is a normal Obsidian block id, so
++  it is invisible in reading view. The same id is stored in the `ObsidianID` field of the Anki note;
++  that is how the two are matched, no extra mapping file is needed.
++- Three Anki note types are created if they do not exist: `Obsidian Basic`,
++  `Obsidian Basic (and reversed)` and `Obsidian Cloze` (the prefix is configurable).
++- Decks are created from the flashcard tag / folder: `#flashcards/science/physics` becomes
++  `Obsidian::science::physics`.
++- Images referenced by cards are copied into Anki's media folder.
++
++!!! note "Cards that end with a code block"
++    Obsidian does not accept a block id directly after a closing code fence, so such cards cannot be
++    synced. The preview lists them. Add a line after the code block or give the card a `^block-id`.
++
++## Later syncs
++
++| Situation | Result |
++| --- | --- |
++| Card unchanged | Nothing is touched. |
++| Card text edited in Obsidian | The Anki note is updated **in place** (same note, review history kept). Edits you made to that note in Anki are overwritten. |
++| Card moved to another tag/folder | Its Anki cards move to the matching deck. |
++| Tags | Missing managed tags are added. Tags you added in Anki are never removed. |
++| Card type changed (e.g. basic → cloze) | Anki cannot convert in place: the old note is deleted and a new one created. Its review history is lost. |
++| Card deleted in Obsidian | Reported as *orphaned* and kept. Deleted only if you enable *Delete Anki notes whose card was removed*. A sync that finds **no** cards at all never deletes anything. |
++| Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate. |
++
++## Supported card content
++
++Basic, reversed, multi-line and cloze cards. Bold/italic/strike/highlight, lists, quotes, inline and
++fenced code, links, images and LaTeX (`$…$`, `$$…$$` → Anki's MathJax) are converted. Tables,
++callouts, footnotes and transclusions of other notes are not converted.
++
++Cloze patterns from your settings are translated to Anki's `{{c1::answer::hint}}`. Not supported
++(reported, card skipped): the generalised *overlapping* clozes (`a`, `h`, `s` ids) and cards mixing
++numbered and un-numbered clozes.
++
++## Limitations
++
++- Obsidian → Anki only. Anki edits are not read back, and review progress is not synchronised yet.
++- Needs Anki running. There is no AnkiWeb API.
++- Block ids of cards that already had a *foreign* block id (not `^sr-id-…`) are combined with the note
++  path to form the Anki id; renaming or moving such a note makes the old Anki note an orphan.
+diff --git a/jest.config.js b/jest.config.js
+index df62808..12755dd 100644
+--- a/jest.config.js
++++ b/jest.config.js
+@@ -26,6 +26,8 @@ export default {
+         "src/main.ts",
+         "src/lang/locale-manager.ts",
+         "src/command-manager.ts",
++        "src/anki/anki-sync-service.ts",
++        "src/anki/anki-report-modal.ts",
+         "src/scheduling/reminder-manager.ts",
+         "src/data/data-manager.ts",
+         "src/data/debug-logger.ts",
+diff --git a/mkdocs.yml b/mkdocs.yml
+index 7842e79..a12906c 100644
+--- a/mkdocs.yml
++++ b/mkdocs.yml
+@@ -55,6 +55,7 @@ nav:
+           - Reviewing & Cramming: flashcards/reviewing.md
+           - Statistics: flashcards/statistics.md
+     - Notes: notes.md
++    - Anki Sync: anki-sync.md
+     - User Options & Commands:
+           - User Options: user-options.md
+           - Commands: plugin-commands.md
+diff --git a/src/anki/anki-connect-client.ts b/src/anki/anki-connect-client.ts
+new file mode 100644
+index 0000000..02e0c7d
+--- /dev/null
++++ b/src/anki/anki-connect-client.ts
+@@ -0,0 +1,233 @@
++import { RemoteNote } from "src/anki/anki-types";
++
++/**
++ * Minimal, typed client for AnkiConnect (https://git.sr.ht/~foosoft/anki-connect).
++ *
++ * The HTTP layer is injected. Inside Obsidian pass a transport built on `requestUrl`
++ * (it bypasses CORS, which a plain `fetch` from `app://obsidian.md` would not).
++ */
++
++export interface HttpResponse {
++    status: number;
++    text: string;
++}
++
++export type HttpTransport = (url: string, body: string) => Promise<HttpResponse>;
++
++export class AnkiConnectError extends Error {
++    constructor(
++        message: string,
++        public readonly action?: string,
++    ) {
++        super(message);
++        this.name = "AnkiConnectError";
++    }
++}
++
++/** Anki is not running, AnkiConnect is not installed, or the URL/port is wrong. */
++export class AnkiUnreachableError extends AnkiConnectError {
++    constructor(message: string) {
++        super(message);
++        this.name = "AnkiUnreachableError";
++    }
++}
++
++export const DEFAULT_ANKI_CONNECT_URL = "http://127.0.0.1:8765";
++export const ANKI_CONNECT_API_VERSION = 6;
++
++export interface AnkiConnectOptions {
++    url?: string;
++    apiKey?: string;
++}
++
++export interface AnkiModelTemplate {
++    Name: string;
++    Front: string;
++    Back: string;
++}
++
++export interface AnkiCreateModelParams {
++    modelName: string;
++    inOrderFields: string[];
++    css: string;
++    isCloze: boolean;
++    cardTemplates: AnkiModelTemplate[];
++}
++
++export interface AnkiAddNoteParams {
++    deckName: string;
++    modelName: string;
++    fields: Record<string, string>;
++    tags: string[];
++    options?: { allowDuplicate?: boolean; duplicateScope?: string };
++}
++
++interface RawNoteInfo {
++    noteId: number;
++    modelName: string;
++    tags: string[];
++    fields: Record<string, { value: string; order: number }>;
++    cards: number[];
++}
++
++interface RawCardInfo {
++    cardId: number;
++    deckName: string;
++}
++
++export class AnkiConnectClient {
++    private readonly url: string;
++    private readonly apiKey: string | undefined;
++
++    constructor(
++        private readonly transport: HttpTransport,
++        options: AnkiConnectOptions = {},
++    ) {
++        this.url = options.url?.trim() || DEFAULT_ANKI_CONNECT_URL;
++        this.apiKey = options.apiKey?.trim() || undefined;
++    }
++
++    /** Low level call. Throws AnkiConnectError / AnkiUnreachableError. */
++    async invoke<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
++        const payload: Record<string, unknown> = {
++            action,
++            version: ANKI_CONNECT_API_VERSION,
++            params,
++        };
++        if (this.apiKey) payload.key = this.apiKey;
++
++        let response: HttpResponse;
++        try {
++            response = await this.transport(this.url, JSON.stringify(payload));
++        } catch (e) {
++            throw new AnkiUnreachableError(
++                `Cannot reach AnkiConnect at ${this.url}. Is Anki running with the AnkiConnect add-on installed? (${errorMessage(e)})`,
++            );
++        }
++
++        if (response.status < 200 || response.status >= 300) {
++            throw new AnkiConnectError(`AnkiConnect returned HTTP ${response.status}`, action);
++        }
++
++        let parsed: unknown;
++        try {
++            parsed = JSON.parse(response.text);
++        } catch {
++            throw new AnkiConnectError("AnkiConnect returned a non-JSON response", action);
++        }
++
++        if (
++            typeof parsed !== "object" ||
++            parsed === null ||
++            !("error" in parsed) ||
++            !("result" in parsed)
++        ) {
++            throw new AnkiConnectError("Unexpected AnkiConnect response shape", action);
++        }
++
++        const { error, result } = parsed as { error: unknown; result: T };
++        if (error !== null && error !== undefined) {
++            throw new AnkiConnectError(String(error), action);
++        }
++        return result;
++    }
++
++    getVersion(): Promise<number> {
++        return this.invoke<number>("version");
++    }
++
++    deckNames(): Promise<string[]> {
++        return this.invoke<string[]>("deckNames");
++    }
++
++    async createDeck(deck: string): Promise<void> {
++        await this.invoke<number>("createDeck", { deck });
++    }
++
++    modelNames(): Promise<string[]> {
++        return this.invoke<string[]>("modelNames");
++    }
++
++    modelFieldNames(modelName: string): Promise<string[]> {
++        return this.invoke<string[]>("modelFieldNames", { modelName });
++    }
++
++    async createModel(params: AnkiCreateModelParams): Promise<void> {
++        await this.invoke<unknown>("createModel", { ...params });
++    }
++
++    findNotes(query: string): Promise<number[]> {
++        return this.invoke<number[]>("findNotes", { query });
++    }
++
++    /** Fetches notes in chunks and normalises AnkiConnect's field format. */
++    async notesInfo(noteIds: number[], chunkSize = 200): Promise<Omit<RemoteNote, "deckName">[]> {
++        const result: Omit<RemoteNote, "deckName">[] = [];
++        for (const chunk of chunked(noteIds, chunkSize)) {
++            const raw = await this.invoke<RawNoteInfo[]>("notesInfo", { notes: chunk });
++            for (const info of raw) {
++                // AnkiConnect returns {} for ids that no longer exist.
++                if (!info || typeof info.noteId !== "number") continue;
++                const fields: Record<string, string> = {};
++                for (const [name, f] of Object.entries(info.fields ?? {})) fields[name] = f.value;
++                result.push({
++                    noteId: info.noteId,
++                    modelName: info.modelName,
++                    fields,
++                    tags: info.tags ?? [],
++                    cardIds: info.cards ?? [],
++                });
++            }
++        }
++        return result;
++    }
++
++    /** Returns a cardId -> deckName map. */
++    async cardDecks(cardIds: number[], chunkSize = 500): Promise<Map<number, string>> {
++        const result = new Map<number, string>();
++        for (const chunk of chunked(cardIds, chunkSize)) {
++            const raw = await this.invoke<RawCardInfo[]>("cardsInfo", { cards: chunk });
++            for (const info of raw) {
++                if (info && typeof info.cardId === "number") result.set(info.cardId, info.deckName);
++            }
++        }
++        return result;
++    }
++
++    /** Returns one id per input note; null where Anki refused the note. */
++    addNotes(notes: AnkiAddNoteParams[]): Promise<(number | null)[]> {
++        return this.invoke<(number | null)[]>("addNotes", { notes });
++    }
++
++    async updateNoteFields(id: number, fields: Record<string, string>): Promise<void> {
++        await this.invoke<unknown>("updateNoteFields", { note: { id, fields } });
++    }
++
++    async updateNoteTags(note: number, tags: string[]): Promise<void> {
++        await this.invoke<unknown>("updateNoteTags", { note, tags });
++    }
++
++    async changeDeck(cards: number[], deck: string): Promise<void> {
++        await this.invoke<unknown>("changeDeck", { cards, deck });
++    }
++
++    async deleteNotes(notes: number[]): Promise<void> {
++        await this.invoke<unknown>("deleteNotes", { notes });
++    }
++
++    /** `dataBase64` is the file content, base64 encoded. */
++    async storeMediaFile(filename: string, dataBase64: string): Promise<void> {
++        await this.invoke<unknown>("storeMediaFile", { filename, data: dataBase64 });
++    }
++}
++
++export function chunked<T>(items: readonly T[], size: number): T[][] {
++    if (size < 1) throw new Error("chunk size must be >= 1");
++    const out: T[][] = [];
++    for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
++    return out;
++}
++
++function errorMessage(e: unknown): string {
++    return e instanceof Error ? e.message : String(e);
++}
+diff --git a/src/anki/anki-models.ts b/src/anki/anki-models.ts
+new file mode 100644
+index 0000000..736f0dd
+--- /dev/null
++++ b/src/anki/anki-models.ts
+@@ -0,0 +1,135 @@
++import { AnkiConnectClient, AnkiCreateModelParams } from "src/anki/anki-connect-client";
++import {
++    AnkiNoteKind,
++    FIELD_OBSIDIAN_ID,
++    FIELD_SOURCE,
++    FIELD_SYNC_HASH,
++} from "src/anki/anki-types";
++
++export const DEFAULT_MODEL_PREFIX = "Obsidian";
++
++export const CLOZE_EXTRA_FIELD = "Back Extra";
++
++/** Names of the three managed note types for a given prefix. */
++export function modelNamesFor(prefix: string): Record<AnkiNoteKind, string> {
++    const p = sanitizeModelPrefix(prefix);
++    return {
++        basic: `${p} Basic`,
++        reversed: `${p} Basic (and reversed)`,
++        cloze: `${p} Cloze`,
++    };
++}
++
++/** Quotes would break the `note:"..."` search query, so they are not allowed. */
++export function sanitizeModelPrefix(prefix: string): string {
++    const cleaned = prefix.replace(/["\\*:_]/g, "").trim();
++    return cleaned.length > 0 ? cleaned : DEFAULT_MODEL_PREFIX;
++}
++
++const CSS = `.card {
++  font-family: arial, sans-serif;
++  font-size: 20px;
++  text-align: left;
++  color: black;
++  background-color: white;
++}
++.cloze { font-weight: bold; color: blue; }
++.nightMode .cloze { color: lightblue; }
++.card img { max-width: 100%; height: auto; }
++.card pre { text-align: left; overflow-x: auto; padding: 0.5em; background: rgba(127,127,127,0.12); }
++.card code { font-family: monospace; }
++.card blockquote { margin-left: 0; padding-left: 0.8em; border-left: 3px solid rgba(127,127,127,0.5); }
++.source { margin-top: 1.2em; font-size: 0.7em; opacity: 0.6; }
++.source a { color: inherit; }`;
++
++const SOURCE_BLOCK = `{{#${FIELD_SOURCE}}}<div class="source">{{${FIELD_SOURCE}}}</div>{{/${FIELD_SOURCE}}}`;
++
++/** Full definition (as AnkiConnect `createModel` expects it) for each kind. */
++export function buildModelDefinitions(prefix: string): Record<AnkiNoteKind, AnkiCreateModelParams> {
++    const names = modelNamesFor(prefix);
++    const tail = [FIELD_SOURCE, FIELD_OBSIDIAN_ID, FIELD_SYNC_HASH];
++
++    return {
++        basic: {
++            modelName: names.basic,
++            inOrderFields: ["Front", "Back", ...tail],
++            css: CSS,
++            isCloze: false,
++            cardTemplates: [
++                {
++                    Name: "Card 1",
++                    Front: "{{Front}}",
++                    Back: `{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}\n${SOURCE_BLOCK}`,
++                },
++            ],
++        },
++        reversed: {
++            modelName: names.reversed,
++            inOrderFields: ["Front", "Back", ...tail],
++            css: CSS,
++            isCloze: false,
++            cardTemplates: [
++                {
++                    Name: "Card 1",
++                    Front: "{{Front}}",
++                    Back: `{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}\n${SOURCE_BLOCK}`,
++                },
++                {
++                    Name: "Card 2",
++                    Front: "{{Back}}",
++                    Back: `{{FrontSide}}\n\n<hr id=answer>\n\n{{Front}}\n${SOURCE_BLOCK}`,
++                },
++            ],
++        },
++        cloze: {
++            modelName: names.cloze,
++            inOrderFields: ["Text", CLOZE_EXTRA_FIELD, ...tail],
++            css: CSS,
++            isCloze: true,
++            cardTemplates: [
++                {
++                    Name: "Cloze",
++                    Front: "{{cloze:Text}}",
++                    Back: `{{cloze:Text}}<br>\n{{${CLOZE_EXTRA_FIELD}}}\n${SOURCE_BLOCK}`,
++                },
++            ],
++        },
++    };
++}
++
++/** The content fields (those the user sees) for each kind, in order. */
++export function contentFieldNames(kind: AnkiNoteKind): string[] {
++    return kind === "cloze"
++        ? ["Text", CLOZE_EXTRA_FIELD, FIELD_SOURCE]
++        : ["Front", "Back", FIELD_SOURCE];
++}
++
++/**
++ * Makes sure all three managed note types exist and carry the bookkeeping fields.
++ * Existing models are never modified; if one is missing a required field we fail loudly
++ * instead of guessing, because silently skipping would break the id mapping.
++ */
++export async function ensureModels(
++    client: AnkiConnectClient,
++    prefix: string,
++    kinds: AnkiNoteKind[] = ["basic", "reversed", "cloze"],
++): Promise<void> {
++    const defs = buildModelDefinitions(prefix);
++    const existing = new Set(await client.modelNames());
++
++    for (const kind of kinds) {
++        const def = defs[kind];
++        if (!existing.has(def.modelName)) {
++            await client.createModel(def);
++            continue;
++        }
++        const fields = await client.modelFieldNames(def.modelName);
++        const missing = def.inOrderFields.filter((f) => !fields.includes(f));
++        if (missing.length > 0) {
++            throw new Error(
++                `Anki note type "${def.modelName}" exists but is missing field(s): ${missing.join(", ")}. ` +
++                    `Rename or delete it in Anki (or change the model prefix in the plugin settings).`,
++            );
++        }
++    }
++}
+diff --git a/src/anki/anki-report-modal.ts b/src/anki/anki-report-modal.ts
+new file mode 100644
+index 0000000..7c13720
+--- /dev/null
++++ b/src/anki/anki-report-modal.ts
+@@ -0,0 +1,66 @@
++import { App, Modal } from "obsidian";
++
++import { SyncReport } from "src/anki/sync-engine";
++import { summarizePlan } from "src/anki/sync-planner";
++
++const MAX_LISTED = 50;
++
++/** Shows what a sync did (or, for a dry run, would do). Obsidian-coupled; not unit tested. */
++export class AnkiReportModal extends Modal {
++    constructor(
++        app: App,
++        private readonly report: SyncReport,
++        private readonly newIdCount: number,
++    ) {
++        super(app);
++    }
++
++    onOpen(): void {
++        const { contentEl, report } = this;
++        contentEl.empty();
++        contentEl.createEl("h2", {
++            text: report.dryRun ? "Anki sync – preview (nothing was changed)" : "Anki sync – done",
++        });
++
++        contentEl.createEl("p", { text: summarizePlan(report.plan) });
++        if (!report.dryRun) {
++            contentEl.createEl("p", {
++                text: `Created ${report.created}, updated ${report.updated}, deleted ${report.deleted}, images ${report.mediaStored}.`,
++            });
++        }
++        if (this.newIdCount > 0) {
++            contentEl.createEl("p", {
++                text: report.dryRun
++                    ? `${this.newIdCount} card(s) will get a block id (^sr-id-…) appended to their line in your notes on the first real sync.`
++                    : `${this.newIdCount} card(s) received a block id (^sr-id-…) in your notes.`,
++            });
++        }
++
++        this.list("Will be created", report.plan.create.map((d) => `${d.sourcePath}:${d.lineNo + 1}`));
++        this.list(
++            "Will be updated",
++            report.plan.update.map((u) => `${u.draft.sourcePath}:${u.draft.lineNo + 1}`),
++        );
++        this.list(
++            "In Anki but no longer in Obsidian",
++            [...report.plan.orphans, ...report.plan.remove].map(
++                (n) => n.fields["ObsidianID"] ?? String(n.noteId),
++            ),
++        );
++        this.list("Problems", report.problems.map((p) => p.message));
++    }
++
++    onClose(): void {
++        this.contentEl.empty();
++    }
++
++    private list(title: string, items: string[]): void {
++        if (items.length === 0) return;
++        this.contentEl.createEl("h4", { text: `${title} (${items.length})` });
++        const ul = this.contentEl.createEl("ul");
++        for (const item of items.slice(0, MAX_LISTED)) ul.createEl("li", { text: item });
++        if (items.length > MAX_LISTED) {
++            ul.createEl("li", { text: `… and ${items.length - MAX_LISTED} more` });
++        }
++    }
++}
+diff --git a/src/anki/anki-sync-service.ts b/src/anki/anki-sync-service.ts
+new file mode 100644
+index 0000000..f288b82
+--- /dev/null
++++ b/src/anki/anki-sync-service.ts
+@@ -0,0 +1,237 @@
++import { arrayBufferToBase64, Notice, requestUrl, TFile } from "obsidian";
++
++import {
++    AnkiConnectClient,
++    AnkiUnreachableError,
++    HttpTransport,
++} from "src/anki/anki-connect-client";
++import { AnkiReportModal } from "src/anki/anki-report-modal";
++import { AnkiNoteDraft, AnkiNoteKind, SyncProblem } from "src/anki/anki-types";
++import { buildDraft, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
++import { generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
++import { MediaProvider, runSync, SyncReport } from "src/anki/sync-engine";
++import { CardType, Question } from "src/data/data-structures/card/questions/question";
++import { TopicPath } from "src/data/data-structures/deck/topic-path";
++import { SettingsUtil, SRSettings } from "src/data/settings";
++import SRPlugin from "src/main";
++
++/**
++ * Obsidian-facing glue for the Anki sync: walks the vault, turns questions into drafts,
++ * assigns block ids and hands everything to the (pure, unit tested) sync engine.
++ *
++ * This file is intentionally excluded from unit test coverage (see jest.config.js) because it
++ * depends on the Obsidian runtime, like the other *-manager / data-store file modifiers.
++ */
++
++interface CollectResult {
++    drafts: AnkiNoteDraft[];
++    problems: SyncProblem[];
++    /** Cards that got (or, in a dry run, would get) a new block id written into their note. */
++    newIdCount: number;
++}
++
++const obsidianTransport: HttpTransport = async (url, body) => {
++    const response = await requestUrl({
++        url,
++        method: "POST",
++        contentType: "application/json",
++        body,
++        throw: false,
++    });
++    return { status: response.status, text: response.text };
++};
++
++export class AnkiSyncService {
++    private running = false;
++
++    constructor(private readonly plugin: SRPlugin) {}
++
++    private get settings(): SRSettings {
++        return this.plugin.dataManager.settingsManager.settings;
++    }
++
++    private createClient(): AnkiConnectClient {
++        return new AnkiConnectClient(obsidianTransport, {
++            url: this.settings.ankiConnectUrl,
++            apiKey: this.settings.ankiApiKey,
++        });
++    }
++
++    async testConnection(): Promise<void> {
++        try {
++            const version = await this.createClient().getVersion();
++            new Notice(`Anki: connected (AnkiConnect API v${version})`);
++        } catch (e) {
++            new Notice(`Anki: ${e instanceof Error ? e.message : String(e)}`, 10000);
++        }
++    }
++
++    /**
++     * @param dryRun when true nothing is written to Anki or to the vault.
++     */
++    async run(dryRun: boolean): Promise<SyncReport | null> {
++        if (this.running) {
++            new Notice("Anki sync is already running");
++            return null;
++        }
++        this.running = true;
++        try {
++            new Notice(dryRun ? "Anki: previewing sync…" : "Anki: syncing…");
++
++            const collected = await this.collectDrafts(!dryRun);
++            const report = await runSync(
++                this.createClient(),
++                collected.drafts,
++                {
++                    modelPrefix: this.settings.ankiModelPrefix,
++                    deleteOrphans: this.settings.ankiDeleteOrphans,
++                    dryRun,
++                },
++                this.mediaProvider,
++            );
++            report.problems.unshift(...collected.problems);
++
++            new AnkiReportModal(this.plugin.app, report, collected.newIdCount).open();
++            return report;
++        } catch (e) {
++            const message = e instanceof Error ? e.message : String(e);
++            console.error("SR Anki sync failed:", e);
++            new Notice(
++                e instanceof AnkiUnreachableError ? message : `Anki sync failed: ${message}`,
++                10000,
++            );
++            return null;
++        } finally {
++            this.running = false;
++        }
++    }
++
++    private readonly mediaProvider: MediaProvider = async (ref, draft) => {
++        const { app } = this.plugin;
++        const file = app.metadataCache.getFirstLinkpathDest(ref.linkTarget, draft.sourcePath);
++        if (!(file instanceof TFile)) return null;
++        return arrayBufferToBase64(await app.vault.readBinary(file));
++    };
++
++    private async collectDrafts(assignIds: boolean): Promise<CollectResult> {
++        const { app, dataManager } = this.plugin;
++        const settings = this.settings;
++        const result: CollectResult = { drafts: [], problems: [], newIdCount: 0 };
++
++        const draftOptions: DraftOptions = {
++            rootDeck: settings.ankiRootDeck,
++            stripRootTags: settings.ankiStripRootTag
++                ? settings.flashcardTags.map((t) => t.replace(/^#/, "").split("/")[0])
++                : [],
++            tagPrefix: settings.ankiTagPrefix,
++            includeContext: settings.ankiIncludeContext,
++        };
++
++        for (const file of app.vault.getMarkdownFiles()) {
++            if (SettingsUtil.isPathInFoldersToIgnore(settings, file.path)) continue;
++
++            const srFile = dataManager.createSRNoteTFile(file);
++            if (SettingsUtil.isAnyTagIgnoredForFlashcards(settings, srFile.getAllTagsFromCache())) {
++                continue;
++            }
++            if (!TopicPath.getTopicPathOfFile(srFile, settings).hasPath) continue;
++
++            const note = await dataManager.loadNote(file);
++            if (!note) continue;
++
++            for (const question of note.questionList) {
++                const input = this.toQuestionInput(
++                    question,
++                    file,
++                    assignIds,
++                    result,
++                    app.vault.getName(),
++                );
++                if (!input) continue;
++
++                const built = buildDraft(input, draftOptions);
++                if (built.ok) {
++                    result.drafts.push(built.draft);
++                } else {
++                    result.problems.push({
++                        kind: built.reason === "empty-card" ? "empty-card" : "unsupported-cloze",
++                        message: `${file.path}:${question.lineNo + 1}: ${built.detail}`,
++                        sourcePath: file.path,
++                        lineNo: question.lineNo,
++                    });
++                }
++            }
++
++            // Persist freshly assigned block ids (one write per note).
++            if (assignIds && note.hasChanged) {
++                await note.writeNoteFile(settings);
++            }
++        }
++
++        return result;
++    }
++
++    private toQuestionInput(
++        question: Question,
++        file: TFile,
++        assignIds: boolean,
++        collected: CollectResult,
++        vaultName: string,
++    ): QuestionInput | null {
++        const text = question.questionText;
++        let id = resolveQuestionId(file.path, text.obsidianBlockId);
++
++        if (id === null) {
++            if (text.endsWithCodeBlock()) {
++                // Obsidian does not accept a block id directly after a closing code fence.
++                collected.problems.push({
++                    kind: "id-not-assignable",
++                    message: `${file.path}:${question.lineNo + 1}: card ends with a code block, so no block id can be added. Add a line after the code block (e.g. a blank-looking note) or give the card a ^block-id manually.`,
++                    sourcePath: file.path,
++                    lineNo: question.lineNo,
++                });
++                return null;
++            }
++            collected.newIdCount++;
++            if (assignIds) {
++                id = generateObsidianId();
++                text.obsidianBlockId = `^${id}`;
++                question.hasChanged = true;
++            }
++        }
++
++        const type = kindOf(question.questionType);
++        const base = {
++            obsidianId: id,
++            type,
++            topicPath: question.topicPathList?.list[0]?.path ?? [],
++            notePath: file.path,
++            noteBasename: file.basename,
++            lineNo: question.lineNo,
++            sourceUri: `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(file.path)}`,
++            context: question.questionContext ?? [],
++        };
++
++        if (type === "cloze") {
++            return {
++                ...base,
++                clozeText: text.actualQuestion,
++                clozePatterns: this.settings.clozePatterns,
++            };
++        }
++        const card = question.cards?.[0];
++        return { ...base, front: card?.front ?? "", back: card?.back ?? "" };
++    }
++}
++
++function kindOf(type: CardType): AnkiNoteKind {
++    switch (type) {
++        case CardType.SingleLineReversed:
++        case CardType.MultiLineReversed:
++            return "reversed";
++        case CardType.Cloze:
++            return "cloze";
++        default:
++            return "basic";
++    }
++}
+diff --git a/src/anki/anki-types.ts b/src/anki/anki-types.ts
+new file mode 100644
+index 0000000..69fdda7
+--- /dev/null
++++ b/src/anki/anki-types.ts
+@@ -0,0 +1,71 @@
++/**
++ * Shared types for the Anki sync layer.
++ *
++ * Everything under src/anki/ EXCEPT `anki-sync-service.ts` and `anki-report-modal.ts`
++ * is deliberately free of `obsidian` imports so it can be unit tested in isolation.
++ */
++
++/** The three Anki note types the plugin manages. */
++export type AnkiNoteKind = "basic" | "reversed" | "cloze";
++
++/** Field names that exist on every managed Anki note type. */
++export const FIELD_OBSIDIAN_ID = "ObsidianID";
++export const FIELD_SYNC_HASH = "SyncHash";
++export const FIELD_SOURCE = "Source";
++
++/** An image (or other media file) referenced from a card. */
++export interface AnkiMediaRef {
++    /** File name as it will be stored in Anki's media collection. */
++    filename: string;
++    /** The link target as written in the note (used to resolve the vault file). */
++    linkTarget: string;
++}
++
++/**
++ * What one Obsidian question looks like when translated to an Anki note.
++ *
++ * `fields` holds ONLY the content fields. `ObsidianID` and `SyncHash` are added by the
++ * sync engine, so the draft stays comparable and testable.
++ */
++export interface AnkiNoteDraft {
++    /** Stable id stored in the note as a block id (`^sr-id-xxxx`). Null = not assigned yet. */
++    obsidianId: string | null;
++    kind: AnkiNoteKind;
++    deckName: string;
++    /** Content fields keyed by Anki field name (HTML). */
++    fields: Record<string, string>;
++    tags: string[];
++    media: AnkiMediaRef[];
++    /** Hash of everything that, if changed, requires the Anki note to be rewritten. */
++    syncHash: string;
++    sourcePath: string;
++    /** Zero based line number of the question inside the note. */
++    lineNo: number;
++}
++
++/** A note as it currently exists in Anki. */
++export interface RemoteNote {
++    noteId: number;
++    modelName: string;
++    fields: Record<string, string>;
++    tags: string[];
++    cardIds: number[];
++    /** Deck of the first card, if known. */
++    deckName: string | null;
++}
++
++export interface SyncProblem {
++    kind:
++        | "duplicate-id"
++        | "unsupported-cloze"
++        | "empty-card"
++        | "duplicate-remote"
++        | "id-not-assignable"
++        | "empty-scan-delete-blocked"
++        | "note-failed"
++        | "media-missing";
++    message: string;
++    obsidianId?: string | null;
++    sourcePath?: string;
++    lineNo?: number;
++}
+diff --git a/src/anki/cloze-converter.ts b/src/anki/cloze-converter.ts
+new file mode 100644
+index 0000000..5f1d9ce
+--- /dev/null
++++ b/src/anki/cloze-converter.ts
+@@ -0,0 +1,172 @@
++/**
++ * Converts the plugin's configurable cloze patterns (e.g. `==[123;;]answer[;;hint]==`)
++ * into Anki's `{{c1::answer::hint}}` syntax.
++ *
++ * Pattern language (same as the plugin's settings):
++ *   - the word `answer`             -> the hidden text
++ *   - `[...123...]`                 -> optional sequence number; the text around `123` is its delimiter
++ *   - `[...hint...]`                -> optional hint; same idea
++ *   - `\[` `\]` (or any `\x`)       -> a literal character
++ *   - everything else               -> literal text
++ */
++
++export interface CompiledClozePattern {
++    regex: RegExp;
++    answerGroup: number;
++    seqGroup: number | null;
++    hintGroup: number | null;
++}
++
++export function compileClozePattern(pattern: string): CompiledClozePattern {
++    let regex = "";
++    let groupIndex = 0;
++    let answerGroup = -1;
++    let seqGroup: number | null = null;
++    let hintGroup: number | null = null;
++
++    let i = 0;
++    while (i < pattern.length) {
++        const ch = pattern[i];
++
++        if (ch === "\\") {
++            // skip every backslash of an escape run, then take the next char literally
++            while (pattern[i] === "\\") i++;
++            if (i < pattern.length) {
++                regex += escapeRegex(pattern[i]);
++                i++;
++            }
++            continue;
++        }
++
++        if (ch === "[") {
++            const { inner, next } = readBracketBlock(pattern, i);
++            i = next;
++            const seqAt = inner.indexOf("123");
++            const hintAt = inner.indexOf("hint");
++            if (seqAt !== -1) {
++                groupIndex++;
++                seqGroup = groupIndex;
++                regex +=
++                    `(?:${escapeRegex(inner.slice(0, seqAt))}([0-9]+|[ahsAHS]+)` +
++                    `${escapeRegex(inner.slice(seqAt + 3))})?`;
++            } else if (hintAt !== -1) {
++                groupIndex++;
++                hintGroup = groupIndex;
++                regex +=
++                    `(?:${escapeRegex(inner.slice(0, hintAt))}([\\s\\S]+?)` +
++                    `${escapeRegex(inner.slice(hintAt + 4))})?`;
++            } else {
++                regex += escapeRegex(inner);
++            }
++            continue;
++        }
++
++        if (pattern.startsWith("answer", i)) {
++            groupIndex++;
++            answerGroup = groupIndex;
++            regex += "([\\s\\S]+?)";
++            i += "answer".length;
++            continue;
++        }
++
++        regex += escapeRegex(ch);
++        i++;
++    }
++
++    if (answerGroup === -1) {
++        throw new Error(`Cloze pattern "${pattern}" does not contain the word "answer"`);
++    }
++
++    return { regex: new RegExp(regex, "g"), answerGroup, seqGroup, hintGroup };
++}
++
++/** Reads `[ ... ]`, honouring `\]` escapes. Returns the unescaped inner text. */
++function readBracketBlock(pattern: string, start: number): { inner: string; next: number } {
++    let i = start + 1;
++    let inner = "";
++    while (i < pattern.length && pattern[i] !== "]") {
++        if (pattern[i] === "\\") {
++            while (pattern[i] === "\\") i++;
++            if (i < pattern.length) inner += pattern[i++];
++            continue;
++        }
++        inner += pattern[i++];
++    }
++    return { inner, next: i + 1 };
++}
++
++function escapeRegex(s: string): string {
++    return s.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
++}
++
++export type ClozeConversion =
++    | { ok: true; text: string; clozeCount: number }
++    | { ok: false; reason: "no-cloze" | "unsupported-overlap" | "mixed-numbering" | "bad-number" };
++
++interface ClozeMatch {
++    start: number;
++    end: number;
++    answer: string;
++    hint: string | null;
++    seq: string | null;
++}
++
++export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConversion {
++    const matches: ClozeMatch[] = [];
++
++    for (const pattern of patterns) {
++        let compiled: CompiledClozePattern;
++        try {
++            compiled = compileClozePattern(pattern);
++        } catch {
++            continue; // an invalid user pattern must not break the whole sync
++        }
++        for (const m of text.matchAll(compiled.regex)) {
++            matches.push({
++                start: m.index ?? 0,
++                end: (m.index ?? 0) + m[0].length,
++                answer: m[compiled.answerGroup],
++                hint: compiled.hintGroup ? (m[compiled.hintGroup] ?? null) : null,
++                seq: compiled.seqGroup ? (m[compiled.seqGroup] ?? null) : null,
++            });
++        }
++    }
++
++    // Keep non-overlapping matches, earliest first; on a tie prefer the longer one.
++    matches.sort((a, b) => a.start - b.start || b.end - a.end);
++    const kept: ClozeMatch[] = [];
++    let cursor = 0;
++    for (const m of matches) {
++        if (m.start >= cursor) {
++            kept.push(m);
++            cursor = m.end;
++        }
++    }
++
++    if (kept.length === 0) return { ok: false, reason: "no-cloze" };
++
++    // Generalised overlapping clozes (a/h/s) have no Anki equivalent.
++    if (kept.some((m) => m.seq !== null && !/^[0-9]+$/.test(m.seq))) {
++        return { ok: false, reason: "unsupported-overlap" };
++    }
++
++    const numbered = kept.filter((m) => m.seq !== null).length;
++    if (numbered !== 0 && numbered !== kept.length) return { ok: false, reason: "mixed-numbering" };
++    if (numbered > 0 && kept.some((m) => parseInt(m.seq as string, 10) < 1)) {
++        return { ok: false, reason: "bad-number" };
++    }
++
++    let out = "";
++    let pos = 0;
++    const ids = new Set<number>();
++    kept.forEach((m, idx) => {
++        const id = numbered > 0 ? parseInt(m.seq as string, 10) : idx + 1;
++        ids.add(id);
++        out += text.slice(pos, m.start);
++        out += `{{c${id}::${m.answer}${m.hint ? `::${m.hint}` : ""}}}`;
++        pos = m.end;
++    });
++    out += text.slice(pos);
++
++    return { ok: true, text: out, clozeCount: ids.size };
++}
+diff --git a/src/anki/markdown-to-anki-html.ts b/src/anki/markdown-to-anki-html.ts
+new file mode 100644
+index 0000000..0687f8a
+--- /dev/null
++++ b/src/anki/markdown-to-anki-html.ts
+@@ -0,0 +1,218 @@
++import { AnkiMediaRef } from "src/anki/anki-types";
++
++/**
++ * A deliberately small Markdown -> HTML converter for flashcard content.
++ *
++ * Handles: fenced/inline code, math ($..$ and $$..$$ -> Anki MathJax), images and embeds,
++ * wikilinks, markdown links, bold/italic/strike/highlight, (nested) lists, blockquotes,
++ * headings and line breaks. Raw HTML in the source is escaped, not passed through.
++ *
++ * Not handled (passes through as text): tables, footnotes, callouts, transclusions of notes.
++ */
++
++export interface MarkdownConversion {
++    html: string;
++    media: AnkiMediaRef[];
++}
++
++const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
++
++const TOKEN_START = "\u0001";
++const TOKEN_END = "\u0002";
++
++export function escapeHtml(s: string): string {
++    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++}
++
++function escapeAttr(s: string): string {
++    return escapeHtml(s).replace(/"/g, "&quot;");
++}
++
++export function markdownToAnkiHtml(markdown: string): MarkdownConversion {
++    const media: AnkiMediaRef[] = [];
++    const stash: string[] = [];
++    const keep = (html: string): string => {
++        stash.push(html);
++        return `${TOKEN_START}${stash.length - 1}${TOKEN_END}`;
++    };
++
++    let text = markdown.replace(/\r\n/g, "\n");
++
++    // 1. fenced code blocks
++    text = text.replace(/^(```|~~~)[^\n]*\n([\s\S]*?)\n?\1[ \t]*$/gm, (_m, _fence, code) =>
++        keep(`<pre><code>${escapeHtml(code)}</code></pre>`),
++    );
++
++    // 2. math (before inline code so `$` inside code is not an issue: code is already stashed)
++    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_m, body) => keep(`\\[${escapeHtml(body)}\\]`));
++    text = text.replace(
++        /(?<![\\$\w])\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\d$])/g,
++        (_m, body) => keep(`\\(${escapeHtml(body)}\\)`),
++    );
++
++    // 3. inline code
++    text = text.replace(/(`+)([^`\n]+?)\1/g, (_m, _ticks, code) =>
++        keep(`<code>${escapeHtml(code)}</code>`),
++    );
++
++    // 4. images / embeds
++    text = text.replace(/!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g, (_m, target: string) => {
++        const t = target.trim();
++        if (!isImagePath(t)) return keep(escapeHtml(t));
++        const filename = basename(t);
++        media.push({ filename, linkTarget: t });
++        return keep(`<img src="${escapeAttr(filename)}">`);
++    });
++    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, alt: string, src: string) => {
++        if (/^https?:\/\//i.test(src)) {
++            return keep(`<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`);
++        }
++        const target = safeDecode(src);
++        const filename = basename(target);
++        media.push({ filename, linkTarget: target });
++        return keep(`<img src="${escapeAttr(filename)}" alt="${escapeAttr(alt)}">`);
++    });
++
++    // 5. links
++    text = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) =>
++        keep(escapeHtml((alias ?? target.replace(/#.*$/, "")).trim())),
++    );
++    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, label: string, href: string) =>
++        keep(`<a href="${escapeAttr(href)}">${escapeHtml(label)}</a>`),
++    );
++
++    // 6. escape everything that is left
++    text = escapeHtml(text);
++
++    // 7. inline styles
++    text = text
++        .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<b>$1</b>")
++        .replace(/(?<![\w_])__(?=\S)([\s\S]*?\S)__(?![\w_])/g, "<b>$1</b>")
++        .replace(/(?<![\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/g, "<i>$1</i>")
++        .replace(/(?<![\w_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w_])/g, "<i>$1</i>")
++        .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<s>$1</s>")
++        .replace(/==(?=\S)([\s\S]*?\S)==/g, "<mark>$1</mark>");
++
++    // 8. block structure
++    let html = renderBlocks(text);
++
++    // 9. restore stashed fragments (they may nest, e.g. code inside a link label)
++    for (let pass = 0; pass < 3 && html.includes(TOKEN_START); pass++) {
++        html = html.replace(
++            new RegExp(`${TOKEN_START}(\\d+)${TOKEN_END}`, "g"),
++            (_m, n: string) => stash[parseInt(n, 10)] ?? "",
++        );
++    }
++
++    return { html, media };
++}
++
++interface ListFrame {
++    type: "ul" | "ol";
++    indent: number;
++}
++
++function renderBlocks(text: string): string {
++    const lines = text.split("\n");
++    const out: string[] = [];
++    const stack: ListFrame[] = [];
++    let paragraph: string[] = [];
++    // true right after a paragraph block, so that a following paragraph gets a visible gap
++    let afterParagraph = false;
++    let blankSinceParagraph = false;
++
++    const flushParagraph = () => {
++        if (paragraph.length > 0) {
++            const gap = afterParagraph && blankSinceParagraph ? "<br><br>" : "";
++            out.push(gap + paragraph.join("<br>"));
++            paragraph = [];
++            afterParagraph = true;
++            blankSinceParagraph = false;
++        }
++    };
++    const closeLists = (toIndent: number) => {
++        while (stack.length > 0 && stack[stack.length - 1].indent >= toIndent) {
++            out.push(`</li></${stack.pop()!.type}>`);
++        }
++    };
++
++    for (const line of lines) {
++        const list = /^([ \t]*)([-*+]|\d+[.)])[ \t]+(.*)$/.exec(line);
++        if (list) {
++            flushParagraph();
++            afterParagraph = false;
++            const indent = list[1].replace(/\t/g, "    ").length;
++            const type: "ul" | "ol" = /\d/.test(list[2]) ? "ol" : "ul";
++            const top = stack[stack.length - 1];
++            if (!top || indent > top.indent) {
++                stack.push({ type, indent });
++                out.push(`<${type}><li>${list[3]}`);
++            } else {
++                // same or shallower level: close deeper lists, then start a sibling item
++                closeLists(indent + 1);
++                const current = stack[stack.length - 1];
++                if (current && current.indent === indent) {
++                    out.push(`</li><li>${list[3]}`);
++                } else {
++                    stack.push({ type, indent });
++                    out.push(`<${type}><li>${list[3]}`);
++                }
++            }
++            continue;
++        }
++
++        if (stack.length > 0 && line.trim() !== "" && /^[ \t]+\S/.test(line)) {
++            // continuation line of a list item
++            out.push(`<br>${line.trim()}`);
++            continue;
++        }
++
++        closeLists(0);
++
++        if (line.trim() === "") {
++            flushParagraph();
++            if (afterParagraph) blankSinceParagraph = true;
++            continue;
++        }
++
++        const heading = /^#{1,6}[ \t]+(.*)$/.exec(line);
++        if (heading) {
++            flushParagraph();
++            afterParagraph = false;
++            out.push(`<div><b>${heading[1]}</b></div>`);
++            continue;
++        }
++
++        const quote = /^&gt;[ \t]?(.*)$/.exec(line);
++        if (quote) {
++            flushParagraph();
++            afterParagraph = false;
++            out.push(`<blockquote>${quote[1]}</blockquote>`);
++            continue;
++        }
++
++        paragraph.push(line);
++    }
++    flushParagraph();
++    closeLists(0);
++
++    return out.join("");
++}
++
++function isImagePath(path: string): boolean {
++    const dot = path.lastIndexOf(".");
++    return dot !== -1 && IMAGE_EXTENSIONS.has(path.slice(dot + 1).toLowerCase());
++}
++
++function basename(path: string): string {
++    const parts = path.split("/");
++    return parts[parts.length - 1];
++}
++
++function safeDecode(s: string): string {
++    try {
++        return decodeURIComponent(s);
++    } catch {
++        return s;
++    }
++}
+diff --git a/src/anki/note-draft-builder.ts b/src/anki/note-draft-builder.ts
+new file mode 100644
+index 0000000..270c5eb
+--- /dev/null
++++ b/src/anki/note-draft-builder.ts
+@@ -0,0 +1,149 @@
++import { CLOZE_EXTRA_FIELD, contentFieldNames } from "src/anki/anki-models";
++import { AnkiMediaRef, AnkiNoteDraft, AnkiNoteKind, FIELD_SOURCE } from "src/anki/anki-types";
++import { convertToAnkiCloze } from "src/anki/cloze-converter";
++import { escapeHtml, markdownToAnkiHtml } from "src/anki/markdown-to-anki-html";
++import { hashToString } from "src/anki/obsidian-id";
++
++/** Plain data describing one Obsidian question; the Obsidian-coupled adapter fills it in. */
++export interface QuestionInput {
++    obsidianId: string | null;
++    type: AnkiNoteKind;
++    /** basic / reversed */
++    front?: string;
++    back?: string;
++    /** cloze: the raw question text, still containing the plugin's cloze markers */
++    clozeText?: string;
++    clozePatterns?: string[];
++    /** Deck path from the flashcard tag / folder, e.g. ["flashcards", "science", "physics"] */
++    topicPath: string[];
++    notePath: string;
++    noteBasename: string;
++    lineNo: number;
++    /** obsidian://open?... link back to the note */
++    sourceUri?: string;
++    /** heading chain above the question */
++    context?: string[];
++}
++
++export interface DraftOptions {
++    rootDeck: string;
++    /** First path segments that are only the flashcard marker (e.g. "flashcards") and are dropped. */
++    stripRootTags: string[];
++    tagPrefix: string;
++    includeContext: boolean;
++}
++
++export type DraftResult =
++    | { ok: true; draft: AnkiNoteDraft }
++    | { ok: false; reason: "empty-card" | "unsupported-cloze"; detail: string };
++
++export function buildDraft(input: QuestionInput, options: DraftOptions): DraftResult {
++    const media: AnkiMediaRef[] = [];
++    const fields: Record<string, string> = {};
++
++    const convert = (md: string): string => {
++        const r = markdownToAnkiHtml(md);
++        media.push(...r.media);
++        return r.html;
++    };
++
++    if (input.type === "cloze") {
++        const raw = input.clozeText ?? "";
++        const result = convertToAnkiCloze(raw, input.clozePatterns ?? []);
++        if (!result.ok) {
++            return {
++                ok: false,
++                reason: result.reason === "no-cloze" ? "empty-card" : "unsupported-cloze",
++                detail: describeClozeFailure(result.reason),
++            };
++        }
++        fields["Text"] = convert(result.text);
++        fields[CLOZE_EXTRA_FIELD] = "";
++    } else {
++        const front = (input.front ?? "").trim();
++        const back = (input.back ?? "").trim();
++        if (front === "" || back === "") {
++            return { ok: false, reason: "empty-card", detail: "front or back is empty" };
++        }
++        fields["Front"] = convert(front);
++        fields["Back"] = convert(back);
++    }
++
++    fields[FIELD_SOURCE] = buildSourceHtml(input, options.includeContext);
++
++    const ordered = contentFieldNames(input.type).map((name) => fields[name] ?? "");
++    const syncHash = hashToString(JSON.stringify([input.type, ordered]));
++
++    return {
++        ok: true,
++        draft: {
++            obsidianId: input.obsidianId,
++            kind: input.type,
++            deckName: deckNameFromTopicPath(input.topicPath, options.rootDeck, options.stripRootTags),
++            fields,
++            tags: buildTags(input.noteBasename, options.tagPrefix),
++            media: dedupeMedia(media),
++            syncHash,
++            sourcePath: input.notePath,
++            lineNo: input.lineNo,
++        },
++    };
++}
++
++function describeClozeFailure(reason: string): string {
++    switch (reason) {
++        case "no-cloze":
++            return "no cloze deletion found";
++        case "unsupported-overlap":
++            return "generalised overlapping clozes (a/h/s) have no Anki equivalent";
++        case "mixed-numbering":
++            return "numbered and un-numbered clozes are mixed in one card";
++        default:
++            return "cloze numbers must be 1 or greater";
++    }
++}
++
++function buildSourceHtml(input: QuestionInput, includeContext: boolean): string {
++    const parts = [input.noteBasename];
++    if (includeContext && input.context && input.context.length > 0) parts.push(...input.context);
++    const label = escapeHtml(parts.join(" › "));
++    if (!input.sourceUri) return label;
++    return `<a href="${escapeHtml(input.sourceUri).replace(/"/g, "&quot;")}">${label}</a>`;
++}
++
++/**
++ * ["flashcards","science","physics"] + root "Obsidian" -> "Obsidian::science::physics"
++ * Anki uses "::" as the sub-deck separator.
++ */
++export function deckNameFromTopicPath(
++    path: string[],
++    rootDeck: string,
++    stripRootTags: string[],
++): string {
++    const segments = [...path];
++    if (segments.length > 0 && stripRootTags.includes(segments[0])) segments.shift();
++    const clean = [rootDeck, ...segments].map(sanitizeDeckSegment).filter((s) => s.length > 0);
++    return clean.length > 0 ? clean.join("::") : "Obsidian";
++}
++
++function sanitizeDeckSegment(s: string): string {
++    return s.replace(/["*:]/g, " ").replace(/\s+/g, " ").trim();
++}
++
++/** Anki tags cannot contain spaces. */
++export function buildTags(noteBasename: string, tagPrefix: string): string[] {
++    const prefix = tagPrefix.trim().replace(/\s+/g, "_");
++    if (prefix === "") return [];
++    const note = noteBasename.trim().replace(/[\s:]+/g, "_");
++    return note === "" ? [prefix] : [prefix, `${prefix}::${note}`];
++}
++
++function dedupeMedia(media: AnkiMediaRef[]): AnkiMediaRef[] {
++    const seen = new Set<string>();
++    return media.filter((m) => {
++        const key = `${m.filename}|${m.linkTarget}`;
++        if (seen.has(key)) return false;
++        seen.add(key);
++        return true;
++    });
++}
+diff --git a/src/anki/obsidian-id.ts b/src/anki/obsidian-id.ts
+new file mode 100644
+index 0000000..f5349db
+--- /dev/null
++++ b/src/anki/obsidian-id.ts
+@@ -0,0 +1,67 @@
++/**
++ * Stable identifiers that link an Obsidian flashcard to its Anki note.
++ *
++ * The id lives in the note as an Obsidian block id (`... ^sr-id-k3j9x0ab`). This matches
++ * the convention planned in src/data/data-store/README.md. The very same id is stored in
++ * the `ObsidianID` field of the Anki note, so Anki itself is the lookup table and the plugin
++ * needs no separate mapping file.
++ */
++
++export const OSR_ID_PREFIX = "sr-id-";
++const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
++const ID_LENGTH = 10;
++
++/** `random` must return a number in [0, 1); injectable for tests. */
++export function generateObsidianId(random: () => number = Math.random): string {
++    let suffix = "";
++    for (let i = 0; i < ID_LENGTH; i++) {
++        suffix += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)];
++    }
++    return OSR_ID_PREFIX + suffix;
++}
++
++export function isOsrId(id: string): boolean {
++    return new RegExp(`^${OSR_ID_PREFIX}[a-z0-9]{4,}$`).test(id);
++}
++
++/** "^abc" -> "abc" (null / empty -> null) */
++export function stripCaret(blockId: string | null | undefined): string | null {
++    if (!blockId) return null;
++    const stripped = blockId.startsWith("^") ? blockId.slice(1) : blockId;
++    return stripped.length > 0 ? stripped : null;
++}
++
++/**
++ * Decides which id represents a question.
++ *
++ *  - our own `^sr-id-…`             -> used as is (vault-unique)
++ *  - any other user block id        -> an id derived from path + block id. Block ids are only
++ *                                      unique per note, so the path is mixed in. Moving or
++ *                                      renaming the note changes it; the sync then reports the
++ *                                      old Anki note as an orphan rather than losing data.
++ *  - no block id                    -> null (the caller generates a new one and writes it)
++ */
++export function resolveQuestionId(notePath: string, blockId: string | null): string | null {
++    const id = stripCaret(blockId);
++    if (id === null) return null;
++    if (isOsrId(id)) return id;
++    return `ext-${hash53(notePath).toString(36)}-${id}`;
++}
++
++/** cyrb53 – small, fast, good-enough non-cryptographic 53 bit hash. */
++export function hash53(str: string, seed = 0): number {
++    let h1 = 0xdeadbeef ^ seed;
++    let h2 = 0x41c6ce57 ^ seed;
++    for (let i = 0; i < str.length; i++) {
++        const ch = str.charCodeAt(i);
++        h1 = Math.imul(h1 ^ ch, 2654435761);
++        h2 = Math.imul(h2 ^ ch, 1597334677);
++    }
++    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
++    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
++    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
++}
++
++export function hashToString(str: string): string {
++    return hash53(str).toString(36);
++}
+diff --git a/src/anki/sync-engine.ts b/src/anki/sync-engine.ts
+new file mode 100644
+index 0000000..98729d9
+--- /dev/null
++++ b/src/anki/sync-engine.ts
+@@ -0,0 +1,195 @@
++import { AnkiConnectClient, chunked } from "src/anki/anki-connect-client";
++import { ensureModels, modelNamesFor } from "src/anki/anki-models";
++import {
++    AnkiMediaRef,
++    AnkiNoteDraft,
++    AnkiNoteKind,
++    FIELD_OBSIDIAN_ID,
++    FIELD_SYNC_HASH,
++    RemoteNote,
++    SyncProblem,
++} from "src/anki/anki-types";
++import { planSync, SyncPlan } from "src/anki/sync-planner";
++
++export const MIN_ANKI_CONNECT_VERSION = 6;
++
++/** Returns the file content as base64, or null if the file cannot be found. */
++export type MediaProvider = (ref: AnkiMediaRef, draft: AnkiNoteDraft) => Promise<string | null>;
++
++export interface SyncOptions {
++    modelPrefix: string;
++    deleteOrphans: boolean;
++    dryRun: boolean;
++}
++
++export interface SyncReport {
++    dryRun: boolean;
++    plan: SyncPlan;
++    created: number;
++    updated: number;
++    deleted: number;
++    mediaStored: number;
++    /** Problems found while planning plus failures that happened while executing. */
++    problems: SyncProblem[];
++}
++
++const ADD_CHUNK = 50;
++const DELETE_CHUNK = 100;
++
++export async function runSync(
++    client: AnkiConnectClient,
++    drafts: AnkiNoteDraft[],
++    options: SyncOptions,
++    mediaProvider: MediaProvider,
++): Promise<SyncReport> {
++    if (!options.dryRun && drafts.some((d) => d.obsidianId === null)) {
++        throw new Error("Cannot write to Anki: some cards have no id yet. Assign block ids first.");
++    }
++
++    const version = await client.getVersion();
++    if (version < MIN_ANKI_CONNECT_VERSION) {
++        throw new Error(
++            `AnkiConnect API version ${version} is too old (need ${MIN_ANKI_CONNECT_VERSION}+). Update the add-on.`,
++        );
++    }
++
++    const modelNames = modelNamesFor(options.modelPrefix);
++
++    // Creating note types is the one write a dry run is allowed to skip: if they do not exist
++    // yet there are simply no remote notes to fetch.
++    const existingModels = new Set(await client.modelNames());
++    const modelsExist = Object.values(modelNames).every((n) => existingModels.has(n));
++    if (!options.dryRun) {
++        await ensureModels(client, options.modelPrefix);
++    }
++
++    const remote =
++        modelsExist || !options.dryRun ? await fetchRemoteNotes(client, modelNames) : [];
++
++    const plan = planSync(drafts, remote, {
++        deleteOrphans: options.deleteOrphans,
++        modelNames,
++    });
++
++    const report: SyncReport = {
++        dryRun: options.dryRun,
++        plan,
++        created: 0,
++        updated: 0,
++        deleted: 0,
++        mediaStored: 0,
++        problems: [...plan.problems],
++    };
++    if (options.dryRun) return report;
++
++    // ---- decks ----
++    const neededDecks = new Set<string>();
++    plan.create.forEach((d) => neededDecks.add(d.deckName));
++    plan.update.filter((u) => u.deckChanged).forEach((u) => neededDecks.add(u.draft.deckName));
++    const existingDecks = new Set(await client.deckNames());
++    for (const deck of neededDecks) {
++        if (!existingDecks.has(deck)) await client.createDeck(deck);
++    }
++
++    // ---- media ----
++    const mediaDone = new Set<string>();
++    const touched = [...plan.create, ...plan.update.filter((u) => u.fieldsChanged).map((u) => u.draft)];
++    for (const draft of touched) {
++        for (const ref of draft.media) {
++            if (mediaDone.has(ref.filename)) continue;
++            mediaDone.add(ref.filename);
++            const data = await mediaProvider(ref, draft);
++            if (data === null) {
++                report.problems.push({
++                    kind: "media-missing",
++                    message: `Image "${ref.linkTarget}" referenced in ${draft.sourcePath} was not found`,
++                    sourcePath: draft.sourcePath,
++                    lineNo: draft.lineNo,
++                });
++                continue;
++            }
++            await client.storeMediaFile(ref.filename, data);
++            report.mediaStored++;
++        }
++    }
++
++    // ---- deletions (replaced notes first, so the new note can reuse the same ObsidianID) ----
++    const toDelete = [...plan.replace, ...plan.remove];
++    for (const chunk of chunked(toDelete.map((n) => n.noteId), DELETE_CHUNK)) {
++        await client.deleteNotes(chunk);
++    }
++    report.deleted = plan.remove.length;
++
++    // ---- creations ----
++    for (const chunk of chunked(plan.create, ADD_CHUNK)) {
++        const ids = await client.addNotes(
++            chunk.map((d) => ({
++                deckName: d.deckName,
++                modelName: modelNames[d.kind],
++                fields: withBookkeeping(d),
++                tags: d.tags,
++                options: { allowDuplicate: true },
++            })),
++        );
++        ids.forEach((id, i) => {
++            if (id === null || id === undefined) {
++                report.problems.push(noteFailed(chunk[i], "Anki refused to create the note"));
++            } else {
++                report.created++;
++            }
++        });
++    }
++
++    // ---- updates (sequential on purpose: one failing note must not hide the others) ----
++    for (const u of plan.update) {
++        try {
++            if (u.fieldsChanged) await client.updateNoteFields(u.noteId, withBookkeeping(u.draft));
++            if (u.tagsChanged) await client.updateNoteTags(u.noteId, u.mergedTags);
++            if (u.deckChanged && u.cardIds.length > 0) {
++                await client.changeDeck(u.cardIds, u.draft.deckName);
++            }
++            report.updated++;
++        } catch (e) {
++            report.problems.push(noteFailed(u.draft, e instanceof Error ? e.message : String(e)));
++        }
++    }
++
++    return report;
++}
++
++/** Content fields plus the two bookkeeping fields every managed note carries. */
++export function withBookkeeping(draft: AnkiNoteDraft): Record<string, string> {
++    return {
++        ...draft.fields,
++        [FIELD_OBSIDIAN_ID]: draft.obsidianId ?? "",
++        [FIELD_SYNC_HASH]: draft.syncHash,
++    };
++}
++
++export async function fetchRemoteNotes(
++    client: AnkiConnectClient,
++    modelNames: Record<AnkiNoteKind, string>,
++): Promise<RemoteNote[]> {
++    const query = "(" + Object.values(modelNames).map((n) => `"note:${n}"`).join(" or ") + ")";
++    const noteIds = await client.findNotes(query);
++    if (noteIds.length === 0) return [];
++
++    const infos = await client.notesInfo(noteIds);
++    const firstCards = infos.map((n) => n.cardIds[0]).filter((c): c is number => c !== undefined);
++    const decks = await client.cardDecks(firstCards);
++
++    return infos.map((n) => ({
++        ...n,
++        deckName: n.cardIds.length > 0 ? (decks.get(n.cardIds[0]) ?? null) : null,
++    }));
++}
++
++function noteFailed(draft: AnkiNoteDraft, message: string): SyncProblem {
++    return {
++        kind: "note-failed",
++        message: `${draft.sourcePath}:${draft.lineNo + 1}: ${message}`,
++        obsidianId: draft.obsidianId,
++        sourcePath: draft.sourcePath,
++        lineNo: draft.lineNo,
++    };
++}
+diff --git a/src/anki/sync-planner.ts b/src/anki/sync-planner.ts
+new file mode 100644
+index 0000000..2cf5319
+--- /dev/null
++++ b/src/anki/sync-planner.ts
+@@ -0,0 +1,166 @@
++import {
++    AnkiNoteDraft,
++    AnkiNoteKind,
++    FIELD_OBSIDIAN_ID,
++    FIELD_SYNC_HASH,
++    RemoteNote,
++    SyncProblem,
++} from "src/anki/anki-types";
++
++export interface PlannedUpdate {
++    noteId: number;
++    cardIds: number[];
++    draft: AnkiNoteDraft;
++    fieldsChanged: boolean;
++    tagsChanged: boolean;
++    deckChanged: boolean;
++    /** Tags to write: existing remote tags plus any missing managed ones (user tags are kept). */
++    mergedTags: string[];
++}
++
++export interface SyncPlan {
++    create: AnkiNoteDraft[];
++    update: PlannedUpdate[];
++    /** Anki notes whose Obsidian card is gone AND deletion is enabled. */
++    remove: RemoteNote[];
++    /**
++     * Anki notes whose card TYPE changed in Obsidian (e.g. basic -> cloze). Anki cannot convert
++     * them in place, so they are deleted first and the draft (in `create`) is added fresh.
++     * Review history of the old note is lost.
++     */
++    replace: RemoteNote[];
++    /** Anki notes whose Obsidian card is gone but which are kept (deletion disabled/blocked). */
++    orphans: RemoteNote[];
++    unchanged: number;
++    problems: SyncProblem[];
++}
++
++export interface PlanOptions {
++    deleteOrphans: boolean;
++    /** Expected Anki note type name for each kind; a mismatch means the card type changed. */
++    modelNames: Record<AnkiNoteKind, string>;
++}
++
++export function planSync(
++    drafts: AnkiNoteDraft[],
++    remoteNotes: RemoteNote[],
++    options: PlanOptions,
++): SyncPlan {
++    const plan: SyncPlan = {
++        create: [],
++        update: [],
++        remove: [],
++        replace: [],
++        orphans: [],
++        unchanged: 0,
++        problems: [],
++    };
++
++    // ---- remote index (first note wins on duplicates) ----
++    const remoteById = new Map<string, RemoteNote>();
++    for (const note of remoteNotes) {
++        const id = note.fields[FIELD_OBSIDIAN_ID];
++        if (!id) continue;
++        if (remoteById.has(id)) {
++            plan.problems.push({
++                kind: "duplicate-remote",
++                message: `Anki has more than one note with ObsidianID "${id}" (note ${note.noteId} ignored)`,
++                obsidianId: id,
++            });
++            continue;
++        }
++        remoteById.set(id, note);
++    }
++
++    // ---- local duplicates: skip every copy, they are ambiguous ----
++    const localCount = new Map<string, number>();
++    for (const d of drafts) {
++        if (d.obsidianId) localCount.set(d.obsidianId, (localCount.get(d.obsidianId) ?? 0) + 1);
++    }
++    const ambiguous = new Set(
++        [...localCount.entries()].filter(([, n]) => n > 1).map(([id]) => id),
++    );
++    for (const id of ambiguous) {
++        plan.problems.push({
++            kind: "duplicate-id",
++            message: `Block id "^${id}" is used by ${localCount.get(id)} cards. Remove the duplicates (usually from copy-pasting a card) and sync again.`,
++            obsidianId: id,
++        });
++    }
++
++    // ---- classify local drafts ----
++    const seenLocal = new Set<string>();
++    for (const draft of drafts) {
++        const id = draft.obsidianId;
++        if (id && ambiguous.has(id)) continue;
++        if (id) seenLocal.add(id);
++
++        const remote = id ? remoteById.get(id) : undefined;
++        if (!remote) {
++            plan.create.push(draft);
++            continue;
++        }
++
++        if (remote.modelName !== options.modelNames[draft.kind]) {
++            plan.replace.push(remote);
++            plan.create.push(draft);
++            continue;
++        }
++
++        const fieldsChanged = remote.fields[FIELD_SYNC_HASH] !== draft.syncHash;
++        const missingTags = draft.tags.filter((t) => !remote.tags.includes(t));
++        const tagsChanged = missingTags.length > 0;
++        const deckChanged = remote.deckName !== null && remote.deckName !== draft.deckName;
++
++        if (!fieldsChanged && !tagsChanged && !deckChanged) {
++            plan.unchanged++;
++            continue;
++        }
++
++        plan.update.push({
++            noteId: remote.noteId,
++            cardIds: remote.cardIds,
++            draft,
++            fieldsChanged,
++            tagsChanged,
++            deckChanged,
++            mergedTags: [...remote.tags, ...missingTags],
++        });
++    }
++
++    // ---- remote notes without a local counterpart ----
++    const orphaned = [...remoteById.entries()]
++        .filter(([id]) => !seenLocal.has(id) && !ambiguous.has(id))
++        .map(([, note]) => note);
++
++    if (orphaned.length > 0) {
++        if (options.deleteOrphans && drafts.length === 0) {
++            // A scan that finds nothing is far more likely to be a misconfiguration than
++            // "the user deleted every card"; never wipe Anki in that case.
++            plan.orphans.push(...orphaned);
++            plan.problems.push({
++                kind: "empty-scan-delete-blocked",
++                message: `No flashcards were found in the vault, so ${orphaned.length} Anki note(s) were NOT deleted.`,
++            });
++        } else if (options.deleteOrphans) {
++            plan.remove.push(...orphaned);
++        } else {
++            plan.orphans.push(...orphaned);
++        }
++    }
++
++    return plan;
++}
++
++export function summarizePlan(plan: SyncPlan): string {
++    const parts = [
++        `${plan.create.length} to create`,
++        `${plan.update.length} to update`,
++        `${plan.unchanged} unchanged`,
++    ];
++    if (plan.replace.length > 0) parts.push(`${plan.replace.length} to replace (type changed)`);
++    if (plan.remove.length > 0) parts.push(`${plan.remove.length} to delete`);
++    if (plan.orphans.length > 0) parts.push(`${plan.orphans.length} orphaned (kept)`);
++    if (plan.problems.length > 0) parts.push(`${plan.problems.length} problem(s)`);
++    return parts.join(", ");
++}
+diff --git a/src/command-manager.ts b/src/command-manager.ts
+index 963b546..b3262ac 100644
+--- a/src/command-manager.ts
++++ b/src/command-manager.ts
+@@ -1,5 +1,6 @@
+ import { Platform, TFile } from "obsidian";
+ 
++import { AnkiSyncService } from "src/anki/anki-sync-service";
+ import { SettingsManager } from "src/data/settings-manager";
+ import { t } from "src/lang/helpers";
+ import SRPlugin from "src/main";
+@@ -12,9 +13,11 @@ export class CommandManager {
+     private plugin: SRPlugin;
+     private settingsManager: SettingsManager;
+     private uiManager: UIManager;
++    public readonly ankiSyncService: AnkiSyncService;
+ 
+     constructor(plugin: SRPlugin, settingsManager: SettingsManager, uiManager: UIManager) {
+         this.plugin = plugin;
++        this.ankiSyncService = new AnkiSyncService(plugin);
+         this.settingsManager = settingsManager;
+         this.uiManager = uiManager;
+     }
+@@ -299,6 +302,22 @@ export class CommandManager {
+      * add all the plugin commands
+      */
+     private addPluginCommands() {
++        this.plugin.addCommand({
++            id: "srs-anki-sync",
++            name: "Sync flashcards to Anki",
++            callback: async () => {
++                if (this.plugin.isInitialized) await this.ankiSyncService.run(false);
++            },
++        });
++
++        this.plugin.addCommand({
++            id: "srs-anki-sync-dry-run",
++            name: "Preview Anki sync (dry run, changes nothing)",
++            callback: async () => {
++                if (this.plugin.isInitialized) await this.ankiSyncService.run(true);
++            },
++        });
++
+         this.plugin.addCommand({
+             id: "srs-note-review-open-note",
+             name: t("OPEN_NOTE_FOR_REVIEW"),
+diff --git a/src/data/settings.ts b/src/data/settings.ts
+index a1457f3..961c35a 100644
+--- a/src/data/settings.ts
++++ b/src/data/settings.ts
+@@ -87,6 +87,16 @@ export interface SRSettings {
+     cardCommentOnSameLine: boolean;
+     scheduleDataVaultLocation: string;
+ 
++    // anki sync
++    ankiConnectUrl: string;
++    ankiApiKey: string;
++    ankiRootDeck: string;
++    ankiModelPrefix: string;
++    ankiTagPrefix: string;
++    ankiStripRootTag: boolean;
++    ankiIncludeContext: boolean;
++    ankiDeleteOrphans: boolean;
++
+     // logging
+     showSchedulingDebugMessages: boolean;
+     showParserDebugMessages: boolean;
+@@ -177,6 +187,16 @@ export const DEFAULT_SETTINGS: SRSettings = {
+     cardCommentOnSameLine: false,
+     scheduleDataVaultLocation: "Spaced Repetition",
+ 
++    // anki sync
++    ankiConnectUrl: "http://127.0.0.1:8765",
++    ankiApiKey: "",
++    ankiRootDeck: "Obsidian",
++    ankiModelPrefix: "Obsidian",
++    ankiTagPrefix: "obsidian",
++    ankiStripRootTag: true,
++    ankiIncludeContext: true,
++    ankiDeleteOrphans: false,
++
+     // logging
+     showSchedulingDebugMessages: false,
+     showParserDebugMessages: false,
+diff --git a/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx b/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
+index 7ae2456..b67d1a3 100644
+--- a/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
++++ b/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
+@@ -296,6 +296,8 @@ export class DataPage extends SettingsPage {
+                     });
+             });
+ 
++        this.addAnkiSyncGroup();
++
+         new SettingGroup(this.containerEl)
+             .setHeading(t("GROUP_RESET_SETTINGS"))
+             .addSetting((setting: Setting) => {
+@@ -321,4 +323,150 @@ export class DataPage extends SettingsPage {
+                     });
+             });
+     }
++
++    /**
++     * Settings for the one-way (content) sync to Anki via the AnkiConnect add-on.
++     */
++    private addAnkiSyncGroup(): void {
++        const settings = this.settingsManager.settings;
++        const anki = this.plugin.commandManager.ankiSyncService;
++
++        const textSetting = (
++            name: string,
++            desc: string,
++            get: () => string,
++            set: (value: string) => void,
++            placeholder?: string,
++        ) => {
++            return (setting: Setting) => {
++                setting
++                    .setName(name)
++                    .setDesc(desc)
++                    .addText((text) => {
++                        text.setValue(get()).onChange(async (value) => {
++                            set(value.trim());
++                            await this.settingsManager.save();
++                        });
++                        if (placeholder) text.setPlaceholder(placeholder);
++                    });
++            };
++        };
++
++        const toggleSetting = (
++            name: string,
++            desc: string,
++            get: () => boolean,
++            set: (value: boolean) => void,
++        ) => {
++            return (setting: Setting) => {
++                setting
++                    .setName(name)
++                    .setDesc(desc)
++                    .addToggle((toggle) =>
++                        toggle.setValue(get()).onChange(async (value) => {
++                            set(value);
++                            await this.settingsManager.save();
++                        }),
++                    );
++            };
++        };
++
++        new SettingGroup(this.containerEl)
++            .setHeading("Anki sync (AnkiConnect)")
++            .addSetting((setting: Setting) => {
++                setting.setDesc(
++                    "Copies your flashcards to Anki as notes. Requires Anki to be running with the AnkiConnect add-on (code 2055492159). Run the preview first: the first real sync adds a block id (^sr-id-…) to the end of every card line in your notes.",
++                );
++            })
++            .addSetting(
++                textSetting(
++                    "AnkiConnect URL",
++                    "Default: http://127.0.0.1:8765",
++                    () => settings.ankiConnectUrl,
++                    (v) => (settings.ankiConnectUrl = v),
++                    "http://127.0.0.1:8765",
++                ),
++            )
++            .addSetting(
++                textSetting(
++                    "AnkiConnect API key",
++                    "Only if you configured one in the add-on. Stored unencrypted in this plugin's data.json.",
++                    () => settings.ankiApiKey,
++                    (v) => (settings.ankiApiKey = v),
++                ),
++            )
++            .addSetting(
++                textSetting(
++                    "Root deck",
++                    "Decks are created below this one, e.g. Obsidian::science::physics",
++                    () => settings.ankiRootDeck,
++                    (v) => (settings.ankiRootDeck = v),
++                    "Obsidian",
++                ),
++            )
++            .addSetting(
++                textSetting(
++                    "Note type prefix",
++                    "Anki note types are named '<prefix> Basic', '<prefix> Basic (and reversed)' and '<prefix> Cloze'.",
++                    () => settings.ankiModelPrefix,
++                    (v) => (settings.ankiModelPrefix = v),
++                    "Obsidian",
++                ),
++            )
++            .addSetting(
++                textSetting(
++                    "Tag prefix",
++                    "Cards get the tags <prefix> and <prefix>::<note name>. Leave empty for no tags.",
++                    () => settings.ankiTagPrefix,
++                    (v) => (settings.ankiTagPrefix = v),
++                    "obsidian",
++                ),
++            )
++            .addSetting(
++                toggleSetting(
++                    "Drop the flashcard tag from deck names",
++                    "#flashcards/science becomes the deck 'science' instead of 'flashcards::science'.",
++                    () => settings.ankiStripRootTag,
++                    (v) => (settings.ankiStripRootTag = v),
++                ),
++            )
++            .addSetting(
++                toggleSetting(
++                    "Show heading context on the card",
++                    "Adds the headings above the card to the small source line under the answer.",
++                    () => settings.ankiIncludeContext,
++                    (v) => (settings.ankiIncludeContext = v),
++                ),
++            )
++            .addSetting(
++                toggleSetting(
++                    "Delete Anki notes whose card was removed from Obsidian",
++                    "Off by default. When off they are only reported. Deleting also deletes their review history in Anki.",
++                    () => settings.ankiDeleteOrphans,
++                    (v) => (settings.ankiDeleteOrphans = v),
++                ),
++            )
++            .addSetting((setting: Setting) => {
++                setting
++                    .setName("Actions")
++                    .addButton((button) =>
++                        button.setButtonText("Test connection").onClick(async () => {
++                            await anki.testConnection();
++                        }),
++                    )
++                    .addButton((button) =>
++                        button.setButtonText("Preview").onClick(async () => {
++                            await anki.run(true);
++                        }),
++                    )
++                    .addButton((button) =>
++                        button
++                            .setButtonText("Sync now")
++                            .setCta()
++                            .onClick(async () => {
++                                await anki.run(false);
++                            }),
++                    );
++            });
++    }
+ }
+diff --git a/tests/unit/anki/anki-connect-client.test.ts b/tests/unit/anki/anki-connect-client.test.ts
+new file mode 100644
+index 0000000..9253a65
+--- /dev/null
++++ b/tests/unit/anki/anki-connect-client.test.ts
+@@ -0,0 +1,127 @@
++import {
++    AnkiConnectClient,
++    AnkiConnectError,
++    AnkiUnreachableError,
++    chunked,
++    DEFAULT_ANKI_CONNECT_URL,
++} from "src/anki/anki-connect-client";
++import { FakeAnki } from "./fake-anki";
++
++describe("AnkiConnectClient", () => {
++    test("sends action, version, params and api key", async () => {
++        let seen: any = null;
++        let seenUrl = "";
++        const client = new AnkiConnectClient(
++            async (url, body) => {
++                seenUrl = url;
++                seen = JSON.parse(body);
++                return { status: 200, text: JSON.stringify({ result: 6, error: null }) };
++            },
++            { apiKey: " secret " },
++        );
++        expect(await client.getVersion()).toBe(6);
++        expect(seenUrl).toBe(DEFAULT_ANKI_CONNECT_URL);
++        expect(seen).toEqual({ action: "version", version: 6, params: {}, key: "secret" });
++    });
++
++    test("custom url and no key by default", async () => {
++        let seen: any = null;
++        let url = "";
++        const client = new AnkiConnectClient(
++            async (u, body) => {
++                url = u;
++                seen = JSON.parse(body);
++                return { status: 200, text: JSON.stringify({ result: [], error: null }) };
++            },
++            { url: "http://localhost:9999" },
++        );
++        await client.deckNames();
++        expect(url).toBe("http://localhost:9999");
++        expect("key" in seen).toBe(false);
++    });
++
++    test("transport failure becomes AnkiUnreachableError with a helpful message", async () => {
++        const client = new AnkiConnectClient(async () => {
++            throw new Error("ECONNREFUSED");
++        });
++        let err: any = null;
++        try {
++            await client.getVersion();
++        } catch (e) {
++            err = e;
++        }
++        expect(err instanceof AnkiUnreachableError).toBe(true);
++        expect(err.message).toContain("Is Anki running");
++        expect(err.message).toContain("ECONNREFUSED");
++    });
++
++    test("non-2xx, bad json, bad shape and api errors", async () => {
++        const make = (status: number, text: string) =>
++            new AnkiConnectClient(async () => ({ status, text }));
++        await expect(make(500, "").getVersion()).rejects.toThrow("HTTP 500");
++        await expect(make(200, "not json").getVersion()).rejects.toThrow("non-JSON");
++        await expect(make(200, "[]").getVersion()).rejects.toThrow("Unexpected");
++        await expect(make(200, '{"result":1}').getVersion()).rejects.toThrow("Unexpected");
++        await expect(make(200, "null").getVersion()).rejects.toThrow("Unexpected");
++        await expect(make(200, '{"result":null,"error":"boom"}').getVersion()).rejects.toThrow("boom");
++    });
++
++    test("errors carry the action name", async () => {
++        const client = new AnkiConnectClient(async () => ({
++            status: 200,
++            text: '{"result":null,"error":"x"}',
++        }));
++        let err: any = null;
++        try {
++            await client.deckNames();
++        } catch (e) {
++            err = e;
++        }
++        expect(err instanceof AnkiConnectError).toBe(true);
++        expect(err.action).toBe("deckNames");
++    });
++
++    test("notesInfo normalises fields, skips empty entries and chunks requests", async () => {
++        const fake = new FakeAnki();
++        fake.decks.add("D");
++        const client = new AnkiConnectClient(fake.transport);
++        const ids = await client.addNotes(
++            [1, 2, 3].map((i) => ({
++                deckName: "D", modelName: "M", fields: { Front: `f${i}` }, tags: ["t"],
++            })),
++        );
++        const infos = await client.notesInfo([...(ids as number[]), 424242], 2);
++        expect(infos).toHaveLength(3);
++        expect(infos[0].fields).toEqual({ Front: "f1" });
++        expect(fake.calls.filter((c) => c === "notesInfo")).toHaveLength(2);
++    });
++
++    test("cardDecks maps card ids to deck names", async () => {
++        const fake = new FakeAnki();
++        fake.decks.add("D");
++        const client = new AnkiConnectClient(fake.transport);
++        const [id] = (await client.addNotes([{ deckName: "D", modelName: "M", fields: {}, tags: [] }])) as number[];
++        const map = await client.cardDecks([id * 10]);
++        expect(map.get(id * 10)).toBe("D");
++    });
++
++    test("thin wrappers hit the right actions", async () => {
++        const fake = new FakeAnki();
++        const client = new AnkiConnectClient(fake.transport);
++        await client.createDeck("X");
++        await client.createModel({ modelName: "M", inOrderFields: ["A"], css: "", isCloze: false, cardTemplates: [] });
++        expect(await client.modelNames()).toEqual(["M"]);
++        expect(await client.modelFieldNames("M")).toEqual(["A"]);
++        await client.storeMediaFile("a.png", "QQ==");
++        expect(fake.media.get("a.png")).toBe("QQ==");
++        expect(await client.findNotes('"note:M"')).toEqual([]);
++    });
++});
++
++describe("chunked", () => {
++    test("splits and validates", () => {
++        expect(chunked([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
++        expect(chunked([], 3)).toEqual([]);
++        expect(() => chunked([1], 0)).toThrow("chunk size");
++    });
++});
+diff --git a/tests/unit/anki/cloze-converter.test.ts b/tests/unit/anki/cloze-converter.test.ts
+new file mode 100644
+index 0000000..581f91b
+--- /dev/null
++++ b/tests/unit/anki/cloze-converter.test.ts
+@@ -0,0 +1,99 @@
++import { compileClozePattern, convertToAnkiCloze } from "src/anki/cloze-converter";
++
++const DEFAULT = ["==[123;;]answer[;;hint]=="];
++
++describe("convertToAnkiCloze", () => {
++    test("simplified clozes are numbered in order of appearance", () => {
++        const r = convertToAnkiCloze("The first ==prime minister== was ==Julia Gillard==", DEFAULT);
++        expect(r).toEqual({
++            ok: true,
++            text: "The first {{c1::prime minister}} was {{c2::Julia Gillard}}",
++            clozeCount: 2,
++        });
++    });
++
++    test("hints are carried over", () => {
++        const r = convertToAnkiCloze("Brazilians speak ==Portuguese;;language==", DEFAULT);
++        expect(r).toEqual({
++            ok: true,
++            text: "Brazilians speak {{c1::Portuguese::language}}",
++            clozeCount: 1,
++        });
++    });
++
++    test("explicit numbers group deletions on one card", () => {
++        const r = convertToAnkiCloze("==1;;a== and ==2;;b== and ==1;;c==", DEFAULT);
++        expect(r).toEqual({
++            ok: true,
++            text: "{{c1::a}} and {{c2::b}} and {{c1::c}}",
++            clozeCount: 2,
++        });
++    });
++
++    test("footnote style pattern from the docs", () => {
++        const pattern = "==answer==[^\\[hint\\]][\\[^123\\]]";
++        expect(
++            convertToAnkiCloze("Speak ==Portuguese==^[language][^1]", [pattern]),
++        ).toEqual({ ok: true, text: "Speak {{c1::Portuguese::language}}", clozeCount: 1 });
++        // hint and number are both optional
++        expect(convertToAnkiCloze("Speak ==Portuguese==", [pattern])).toEqual({
++            ok: true,
++            text: "Speak {{c1::Portuguese}}",
++            clozeCount: 1,
++        });
++    });
++
++    test("anki-like pattern", () => {
++        const r = convertToAnkiCloze("Brazilians speak {{2::Portuguese::language}}", [
++            "{{[123::]answer[::hint]}}",
++        ]);
++        expect(r).toEqual({
++            ok: true,
++            text: "Brazilians speak {{c2::Portuguese::language}}",
++            clozeCount: 1,
++        });
++    });
++
++    test("several patterns can be mixed in one text when numbering is consistent", () => {
++        const r = convertToAnkiCloze("==one== and **two**", ["==answer==", "**answer**"]);
++        expect(r).toEqual({ ok: true, text: "{{c1::one}} and {{c2::two}}", clozeCount: 2 });
++    });
++
++    test("no cloze found", () => {
++        expect(convertToAnkiCloze("plain text", DEFAULT)).toEqual({ ok: false, reason: "no-cloze" });
++    });
++
++    test("generalised overlapping clozes are rejected", () => {
++        expect(convertToAnkiCloze("==a;;x== ==h;;y==", DEFAULT)).toEqual({
++            ok: false,
++            reason: "unsupported-overlap",
++        });
++    });
++
++    test("mixed numbered and plain clozes are rejected", () => {
++        expect(convertToAnkiCloze("==1;;a== ==b==", DEFAULT)).toEqual({
++            ok: false,
++            reason: "mixed-numbering",
++        });
++    });
++
++    test("cloze number 0 is rejected", () => {
++        expect(convertToAnkiCloze("==0;;a==", DEFAULT)).toEqual({ ok: false, reason: "bad-number" });
++    });
++
++    test("an invalid pattern is ignored instead of throwing", () => {
++        const r = convertToAnkiCloze("==x==", ["no-keyword-here", ...DEFAULT]);
++        expect(r.ok).toBe(true);
++    });
++});
++
++describe("compileClozePattern", () => {
++    test("throws when the pattern has no answer placeholder", () => {
++        expect(() => compileClozePattern("==text==")).toThrow('does not contain the word "answer"');
++    });
++
++    test("a bracket block without seq/hint is literal", () => {
++        const c = compileClozePattern("[x]answer");
++        expect(new RegExp(c.regex.source).test("xfoo")).toBe(true);
++    });
++});
+diff --git a/tests/unit/anki/fake-anki.ts b/tests/unit/anki/fake-anki.ts
+new file mode 100644
+index 0000000..546ee05
+--- /dev/null
++++ b/tests/unit/anki/fake-anki.ts
+@@ -0,0 +1,104 @@
++import { HttpTransport } from "src/anki/anki-connect-client";
++
++interface FakeNote {
++    id: number;
++    modelName: string;
++    fields: Record<string, string>;
++    tags: string[];
++    cards: number[];
++    deck: string;
++}
++
++/** In-memory stand-in for AnkiConnect, implementing just the actions the plugin uses. */
++export class FakeAnki {
++    notes = new Map<number, FakeNote>();
++    decks = new Set<string>(["Default"]);
++    models = new Map<string, string[]>();
++    media = new Map<string, string>();
++    calls: string[] = [];
++    version = 6;
++    failActions = new Set<string>();
++    refuseNotesWithText: string | null = null;
++    private nextId = 1000;
++
++    transport: HttpTransport = async (_url, body) => {
++        const req = JSON.parse(body);
++        this.calls.push(req.action);
++        if (this.failActions.has(req.action)) {
++            return { status: 200, text: JSON.stringify({ result: null, error: `forced failure of ${req.action}` }) };
++        }
++        try {
++            const result = this.handle(req.action, req.params ?? {});
++            return { status: 200, text: JSON.stringify({ result, error: null }) };
++        } catch (e) {
++            return { status: 200, text: JSON.stringify({ result: null, error: (e as Error).message }) };
++        }
++    };
++
++    private handle(action: string, p: any): unknown {
++        switch (action) {
++            case "version":
++                return this.version;
++            case "deckNames":
++                return [...this.decks];
++            case "createDeck":
++                this.decks.add(p.deck);
++                return 1;
++            case "modelNames":
++                return [...this.models.keys()];
++            case "modelFieldNames":
++                return this.models.get(p.modelName);
++            case "createModel":
++                this.models.set(p.modelName, p.inOrderFields);
++                return {};
++            case "findNotes": {
++                const names = [...String(p.query).matchAll(/"note:([^"]+)"/g)].map((m) => m[1]);
++                return [...this.notes.values()].filter((n) => names.includes(n.modelName)).map((n) => n.id);
++            }
++            case "notesInfo":
++                return p.notes.map((id: number) => {
++                    const n = this.notes.get(id);
++                    if (!n) return {};
++                    const fields: any = {};
++                    Object.entries(n.fields).forEach(([k, v], order) => (fields[k] = { value: v, order }));
++                    return { noteId: n.id, modelName: n.modelName, tags: n.tags, fields, cards: n.cards };
++                });
++            case "cardsInfo":
++                return p.cards.map((cid: number) => {
++                    const n = [...this.notes.values()].find((x) => x.cards.includes(cid))!;
++                    return { cardId: cid, deckName: n.deck };
++                });
++            case "addNotes":
++                return p.notes.map((n: any) => {
++                    if (this.refuseNotesWithText && JSON.stringify(n.fields).includes(this.refuseNotesWithText)) return null;
++                    if (!this.decks.has(n.deckName)) throw new Error(`deck was not found: ${n.deckName}`);
++                    const id = this.nextId++;
++                    this.notes.set(id, {
++                        id, modelName: n.modelName, fields: { ...n.fields }, tags: [...n.tags],
++                        cards: [id * 10, id * 10 + 1], deck: n.deckName,
++                    });
++                    return id;
++                });
++            case "updateNoteFields": {
++                const n = this.notes.get(p.note.id);
++                if (!n) throw new Error("note not found");
++                Object.assign(n.fields, p.note.fields);
++                return null;
++            }
++            case "updateNoteTags":
++                this.notes.get(p.note)!.tags = [...p.tags];
++                return null;
++            case "changeDeck":
++                for (const n of this.notes.values()) if (n.cards.some((c) => p.cards.includes(c))) n.deck = p.deck;
++                return null;
++            case "deleteNotes":
++                p.notes.forEach((id: number) => this.notes.delete(id));
++                return null;
++            case "storeMediaFile":
++                this.media.set(p.filename, p.data);
++                return p.filename;
++            default:
++                throw new Error(`unsupported action: ${action}`);
++        }
++    }
++}
+diff --git a/tests/unit/anki/markdown-to-anki-html.test.ts b/tests/unit/anki/markdown-to-anki-html.test.ts
+new file mode 100644
+index 0000000..91c184f
+--- /dev/null
++++ b/tests/unit/anki/markdown-to-anki-html.test.ts
+@@ -0,0 +1,106 @@
++import { escapeHtml, markdownToAnkiHtml } from "src/anki/markdown-to-anki-html";
++
++const html = (md: string) => markdownToAnkiHtml(md).html;
++
++describe("markdownToAnkiHtml", () => {
++    test("plain text is escaped", () => {
++        expect(html("a < b && c > d")).toBe("a &lt; b &amp;&amp; c &gt; d");
++        expect(escapeHtml("<x>")).toBe("&lt;x&gt;");
++    });
++
++    test("inline styles", () => {
++        expect(html("**bold** and *it* and ~~gone~~ and ==mark==")).toBe(
++            "<b>bold</b> and <i>it</i> and <s>gone</s> and <mark>mark</mark>",
++        );
++    });
++
++    test("underscores inside words are left alone", () => {
++        expect(html("snake_case_name")).toBe("snake_case_name");
++        expect(html("_it_")).toBe("<i>it</i>");
++        expect(html("__b__")).toBe("<b>b</b>");
++    });
++
++    test("inline code is protected from styling and escaped", () => {
++        expect(html("use `a*b*c <x>`")).toBe("use <code>a*b*c &lt;x&gt;</code>");
++    });
++
++    test("fenced code blocks", () => {
++        expect(html("```ts\nconst a = 1 < 2;\n```")).toBe(
++            "<pre><code>const a = 1 &lt; 2;</code></pre>",
++        );
++    });
++
++    test("math becomes anki mathjax", () => {
++        expect(html("energy $E=mc^2$ here")).toBe("energy \\(E=mc^2\\) here");
++        expect(html("$$a<b$$")).toBe("\\[a&lt;b\\]");
++    });
++
++    test("dollar amounts are not math", () => {
++        expect(html("costs $5 and $10")).toBe("costs $5 and $10");
++    });
++
++    test("wikilinks keep their visible text", () => {
++        expect(html("see [[Note]] and [[Note#Head]] and [[Note|alias]]")).toBe(
++            "see Note and Note and alias",
++        );
++    });
++
++    test("markdown links", () => {
++        expect(html("[site](https://x.org/?a=1&b=2)")).toBe(
++            '<a href="https://x.org/?a=1&amp;b=2">site</a>',
++        );
++    });
++
++    test("image embeds register media", () => {
++        const r = markdownToAnkiHtml("![[folder/pic.png|300]] and ![alt](img/my%20pic.jpg)");
++        expect(r.html).toBe('<img src="pic.png"> and <img src="my pic.jpg" alt="alt">');
++        expect(r.media).toEqual([
++            { filename: "pic.png", linkTarget: "folder/pic.png" },
++            { filename: "my pic.jpg", linkTarget: "img/my pic.jpg" },
++        ]);
++    });
++
++    test("remote images are not treated as vault media", () => {
++        const r = markdownToAnkiHtml("![x](https://a.b/c.png)");
++        expect(r.media).toHaveLength(0);
++        expect(r.html).toBe('<img src="https://a.b/c.png" alt="x">');
++    });
++
++    test("non-image embeds degrade to text", () => {
++        expect(html("![[Some note]]")).toBe("Some note");
++    });
++
++    test("lists, including nesting and ordered lists", () => {
++        expect(html("- a\n- b\n    - c\n- d")).toBe(
++            "<ul><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ul>",
++        );
++        expect(html("1. x\n2. y")).toBe("<ol><li>x</li><li>y</li></ol>");
++    });
++
++    test("paragraphs, line breaks, headings and quotes", () => {
++        expect(html("line1\nline2")).toBe("line1<br>line2");
++        expect(html("a\n\nb")).toBe("a<br><br>b");
++        expect(html("a\n\n\n\nb")).toBe("a<br><br>b");
++        expect(html("- x\n\ny")).toBe("<ul><li>x</li></ul>y");
++        expect(html("# Title\ntext")).toBe("<div><b>Title</b></div>text");
++        expect(html("> quoted")).toBe("<blockquote>quoted</blockquote>");
++    });
++
++    test("cloze markers survive conversion", () => {
++        expect(html("The {{c1::answer::hint}} is *here*")).toBe(
++            "The {{c1::answer::hint}} is <i>here</i>",
++        );
++    });
++
++    test("windows line endings are normalised", () => {
++        expect(html("a\r\nb")).toBe("a<br>b");
++    });
++
++    test("list continuation lines", () => {
++        expect(html("- a\n  more\n- b")).toBe("<ul><li>a<br>more</li><li>b</li></ul>");
++    });
++
++    test("list followed by a paragraph closes the list", () => {
++        expect(html("- a\ntext")).toBe("<ul><li>a</li></ul>text");
++    });
++});
+diff --git a/tests/unit/anki/note-draft-builder.test.ts b/tests/unit/anki/note-draft-builder.test.ts
+new file mode 100644
+index 0000000..240e838
+--- /dev/null
++++ b/tests/unit/anki/note-draft-builder.test.ts
+@@ -0,0 +1,134 @@
++import { buildDraft, buildTags, deckNameFromTopicPath, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
++
++const OPTS: DraftOptions = {
++    rootDeck: "Obsidian",
++    stripRootTags: ["flashcards"],
++    tagPrefix: "obsidian",
++    includeContext: true,
++};
++
++const base: QuestionInput = {
++    obsidianId: "sr-id-aaaa1111",
++    type: "basic",
++    front: "What is **ATP**?",
++    back: "Adenosine triphosphate",
++    topicPath: ["flashcards", "biology", "cells"],
++    notePath: "Bio/Cells.md",
++    noteBasename: "Cells",
++    lineNo: 4,
++    sourceUri: "obsidian://open?vault=V&file=Bio%2FCells.md",
++    context: ["Energy", "Mitochondria"],
++};
++
++describe("buildDraft", () => {
++    test("basic card", () => {
++        const r = buildDraft(base, OPTS);
++        if (!r.ok) throw new Error("expected ok");
++        expect(r.draft.kind).toBe("basic");
++        expect(r.draft.deckName).toBe("Obsidian::biology::cells");
++        expect(r.draft.fields["Front"]).toBe("What is <b>ATP</b>?");
++        expect(r.draft.fields["Back"]).toBe("Adenosine triphosphate");
++        expect(r.draft.fields["Source"]).toBe(
++            '<a href="obsidian://open?vault=V&amp;file=Bio%2FCells.md">Cells › Energy › Mitochondria</a>',
++        );
++        expect(r.draft.tags).toEqual(["obsidian", "obsidian::Cells"]);
++        expect(r.draft.obsidianId).toBe("sr-id-aaaa1111");
++        expect(r.draft.sourcePath).toBe("Bio/Cells.md");
++        expect(r.draft.lineNo).toBe(4);
++    });
++
++    test("reversed card keeps its kind", () => {
++        const r = buildDraft({ ...base, type: "reversed" }, OPTS);
++        expect(r.ok && r.draft.kind).toBe("reversed");
++    });
++
++    test("cloze card", () => {
++        const r = buildDraft(
++            {
++                ...base, type: "cloze", front: undefined, back: undefined,
++                clozeText: "The ==mitochondrion== makes ==ATP==",
++                clozePatterns: ["==[123;;]answer[;;hint]=="],
++            },
++            OPTS,
++        );
++        if (!r.ok) throw new Error("expected ok");
++        expect(r.draft.fields["Text"]).toBe("The {{c1::mitochondrion}} makes {{c2::ATP}}");
++        expect(r.draft.fields["Back Extra"]).toBe("");
++    });
++
++    test("unsupported cloze is reported, not thrown", () => {
++        const r = buildDraft(
++            { ...base, type: "cloze", clozeText: "==a;;x== ==h;;y==", clozePatterns: ["==[123;;]answer[;;hint]=="] },
++            OPTS,
++        );
++        expect(r).toEqual({ ok: false, reason: "unsupported-cloze", detail: "generalised overlapping clozes (a/h/s) have no Anki equivalent" });
++        for (const [text, detail] of [
++            ["==1;;a== ==b==", "numbered and un-numbered clozes are mixed in one card"],
++            ["==0;;a==", "cloze numbers must be 1 or greater"],
++        ] as const) {
++            const x = buildDraft({ ...base, type: "cloze", clozeText: text, clozePatterns: ["==[123;;]answer[;;hint]=="] }, OPTS);
++            expect(x.ok === false && x.detail).toBe(detail);
++        }
++    });
++
++    test("cloze without any cloze is an empty card", () => {
++        const r = buildDraft({ ...base, type: "cloze", clozeText: "nothing", clozePatterns: ["==answer=="] }, OPTS);
++        expect(r.ok === false && r.reason).toBe("empty-card");
++    });
++
++    test("empty sides are rejected", () => {
++        expect(buildDraft({ ...base, back: "  " }, OPTS).ok).toBe(false);
++        expect(buildDraft({ ...base, front: undefined }, OPTS).ok).toBe(false);
++    });
++
++    test("media is collected and de-duplicated", () => {
++        const r = buildDraft({ ...base, front: "![[a.png]] ![[a.png]]", back: "![[b.png]]" }, OPTS);
++        if (!r.ok) throw new Error("expected ok");
++        expect(r.draft.media.map((m) => m.filename)).toEqual(["a.png", "b.png"]);
++    });
++
++    test("syncHash changes with content and not with id/line", () => {
++        const h = (i: QuestionInput) => { const r = buildDraft(i, OPTS); return r.ok ? r.draft.syncHash : ""; };
++        expect(h(base)).toBe(h({ ...base, lineNo: 99, obsidianId: "sr-id-zzzz9999" }));
++        expect(h(base) === h({ ...base, back: "changed" })).toBe(false);
++        expect(h(base) === h({ ...base, type: "reversed" })).toBe(false);
++        expect(h(base) === h({ ...base, noteBasename: "Renamed" })).toBe(false);
++    });
++
++    test("source without uri or context", () => {
++        const r = buildDraft({ ...base, sourceUri: undefined, context: [] }, OPTS);
++        expect(r.ok && r.draft.fields["Source"]).toBe("Cells");
++        const r2 = buildDraft({ ...base, sourceUri: undefined }, { ...OPTS, includeContext: false });
++        expect(r2.ok && r2.draft.fields["Source"]).toBe("Cells");
++    });
++
++    test("null id stays null (dry run)", () => {
++        const r = buildDraft({ ...base, obsidianId: null }, OPTS);
++        expect(r.ok && r.draft.obsidianId).toBeNull();
++    });
++});
++
++describe("deckNameFromTopicPath", () => {
++    test("strips only a configured root tag", () => {
++        expect(deckNameFromTopicPath(["flashcards", "a", "b"], "Root", ["flashcards"])).toBe("Root::a::b");
++        expect(deckNameFromTopicPath(["other", "a"], "Root", ["flashcards"])).toBe("Root::other::a");
++    });
++    test("root only / empty path", () => {
++        expect(deckNameFromTopicPath(["flashcards"], "Root", ["flashcards"])).toBe("Root");
++        expect(deckNameFromTopicPath([], "Root", [])).toBe("Root");
++        expect(deckNameFromTopicPath([], "", [])).toBe("Obsidian");
++    });
++    test("illegal deck characters are cleaned", () => {
++        expect(deckNameFromTopicPath(['a"b', "c:d"], "R", [])).toBe("R::a b::c d");
++    });
++});
++
++describe("buildTags", () => {
++    test("spaces become underscores", () => {
++        expect(buildTags("My note: part 1", "my tag")).toEqual(["my_tag", "my_tag::My_note_part_1"]);
++    });
++    test("empty prefix disables tags, empty note keeps prefix", () => {
++        expect(buildTags("x", " ")).toEqual([]);
++        expect(buildTags(" ", "p")).toEqual(["p"]);
++    });
++});
+diff --git a/tests/unit/anki/obsidian-id.test.ts b/tests/unit/anki/obsidian-id.test.ts
+new file mode 100644
+index 0000000..4892883
+--- /dev/null
++++ b/tests/unit/anki/obsidian-id.test.ts
+@@ -0,0 +1,60 @@
++import {
++    generateObsidianId,
++    hash53,
++    hashToString,
++    isOsrId,
++    resolveQuestionId,
++    stripCaret,
++} from "src/anki/obsidian-id";
++
++describe("obsidian ids", () => {
++    test("generated ids have the sr-id prefix and are recognised", () => {
++        const id = generateObsidianId();
++        expect(id).toMatch(/^sr-id-[a-z0-9]{10}$/);
++        expect(isOsrId(id)).toBe(true);
++    });
++
++    test("generation is deterministic for a fixed random source", () => {
++        let n = 0;
++        const rnd = () => (n++ % 10) / 10;
++        expect(generateObsidianId(rnd)).toBe(generateObsidianId((() => { let m = 0; return () => (m++ % 10) / 10; })()));
++    });
++
++    test("ids are practically unique", () => {
++        const seen = new Set<string>();
++        for (let i = 0; i < 5000; i++) seen.add(generateObsidianId());
++        expect(seen.size).toBe(5000);
++    });
++
++    test("stripCaret", () => {
++        expect(stripCaret("^abc")).toBe("abc");
++        expect(stripCaret("abc")).toBe("abc");
++        expect(stripCaret("^")).toBeNull();
++        expect(stripCaret(null)).toBeNull();
++        expect(stripCaret(undefined)).toBeNull();
++        expect(stripCaret("")).toBeNull();
++    });
++
++    test("resolveQuestionId: own ids are used as is", () => {
++        expect(resolveQuestionId("a.md", "^sr-id-abcd1234")).toBe("sr-id-abcd1234");
++    });
++
++    test("resolveQuestionId: foreign block ids are namespaced by note path", () => {
++        const a = resolveQuestionId("a.md", "^intro");
++        const b = resolveQuestionId("b.md", "^intro");
++        expect(a).toMatch(/^ext-[a-z0-9]+-intro$/);
++        expect(a === b).toBe(false);
++        expect(resolveQuestionId("a.md", "^intro")).toBe(a);
++    });
++
++    test("resolveQuestionId: no block id -> null", () => {
++        expect(resolveQuestionId("a.md", null)).toBeNull();
++    });
++
++    test("hash53 is stable and sensitive", () => {
++        expect(hash53("abc")).toBe(hash53("abc"));
++        expect(hash53("abc") === hash53("abd")).toBe(false);
++        expect(hash53("abc", 1) === hash53("abc", 2)).toBe(false);
++        expect(hashToString("abc")).toBe(hash53("abc").toString(36));
++    });
++});
+diff --git a/tests/unit/anki/sync-engine.test.ts b/tests/unit/anki/sync-engine.test.ts
+new file mode 100644
+index 0000000..130ea4d
+--- /dev/null
++++ b/tests/unit/anki/sync-engine.test.ts
+@@ -0,0 +1,208 @@
++import { AnkiConnectClient } from "src/anki/anki-connect-client";
++import { ensureModels, modelNamesFor, sanitizeModelPrefix, buildModelDefinitions, contentFieldNames } from "src/anki/anki-models";
++import { AnkiNoteDraft } from "src/anki/anki-types";
++import { runSync, withBookkeeping, MediaProvider } from "src/anki/sync-engine";
++import { FakeAnki } from "./fake-anki";
++
++const draft = (id: string, over: Partial<AnkiNoteDraft> = {}): AnkiNoteDraft => ({
++    obsidianId: id, kind: "basic", deckName: "Obsidian::bio",
++    fields: { Front: `front ${id}`, Back: "back", Source: "src" }, tags: ["obsidian"],
++    media: [], syncHash: `hash-${id}`, sourcePath: "n.md", lineNo: 0, ...over,
++});
++
++const OPTS = { modelPrefix: "Obsidian", deleteOrphans: false, dryRun: false };
++const noMedia: MediaProvider = async () => null;
++
++function setup() {
++    const fake = new FakeAnki();
++    return { fake, client: new AnkiConnectClient(fake.transport) };
++}
++
++describe("runSync (full cycle against a fake Anki)", () => {
++    test("first sync creates models, decks and notes with bookkeeping fields", async () => {
++        const { fake, client } = setup();
++        const report = await runSync(client, [draft("a"), draft("b")], OPTS, noMedia);
++
++        expect(report.created).toBe(2);
++        expect([...fake.models.keys()].sort()).toEqual(Object.values(modelNamesFor("Obsidian")).sort());
++        expect(fake.decks.has("Obsidian::bio")).toBe(true);
++        const notes = [...fake.notes.values()];
++        expect(notes).toHaveLength(2);
++        expect(notes[0].fields["ObsidianID"]).toBe("a");
++        expect(notes[0].fields["SyncHash"]).toBe("hash-a");
++        expect(notes[0].modelName).toBe("Obsidian Basic");
++    });
++
++    test("syncing again is a no-op", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        fake.calls.length = 0;
++        const report = await runSync(client, [draft("a")], OPTS, noMedia);
++        expect(report.plan.unchanged).toBe(1);
++        expect(report.created + report.updated + report.deleted).toBe(0);
++        const writes = fake.calls.filter((c) => ["addNotes", "updateNoteFields", "updateNoteTags", "changeDeck", "deleteNotes", "createDeck", "createModel"].includes(c));
++        expect(writes).toEqual([]);
++    });
++
++    test("changed content is updated in place (same Anki note id => review history kept)", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        const idBefore = [...fake.notes.keys()][0];
++        const changed = draft("a", { syncHash: "new", fields: { Front: "edited", Back: "b", Source: "s" } });
++        const report = await runSync(client, [changed], OPTS, noMedia);
++        expect(report.updated).toBe(1);
++        expect([...fake.notes.keys()]).toEqual([idBefore]);
++        expect(fake.notes.get(idBefore)!.fields["Front"]).toBe("edited");
++        expect(fake.notes.get(idBefore)!.fields["SyncHash"]).toBe("new");
++    });
++
++    test("deck change moves cards and creates the new deck", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        await runSync(client, [draft("a", { deckName: "Obsidian::chem" })], OPTS, noMedia);
++        expect(fake.decks.has("Obsidian::chem")).toBe(true);
++        expect([...fake.notes.values()][0].deck).toBe("Obsidian::chem");
++    });
++
++    test("tags are merged, never stripped", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        [...fake.notes.values()][0].tags.push("mine");
++        await runSync(client, [draft("a", { tags: ["obsidian", "obsidian::N"] })], OPTS, noMedia);
++        expect([...fake.notes.values()][0].tags).toEqual(["obsidian", "mine", "obsidian::N"]);
++    });
++
++    test("orphans are kept unless deletion is enabled", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a"), draft("b")], OPTS, noMedia);
++        const kept = await runSync(client, [draft("a")], OPTS, noMedia);
++        expect(kept.plan.orphans).toHaveLength(1);
++        expect(fake.notes.size).toBe(2);
++
++        const deleted = await runSync(client, [draft("a")], { ...OPTS, deleteOrphans: true }, noMedia);
++        expect(deleted.deleted).toBe(1);
++        expect(fake.notes.size).toBe(1);
++    });
++
++    test("an empty scan never wipes Anki", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        const report = await runSync(client, [], { ...OPTS, deleteOrphans: true }, noMedia);
++        expect(report.deleted).toBe(0);
++        expect(fake.notes.size).toBe(1);
++        expect(report.problems.some((p) => p.kind === "empty-scan-delete-blocked")).toBe(true);
++    });
++
++    test("changing the card type replaces the note", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        const report = await runSync(client, [draft("a", { kind: "cloze", fields: { Text: "{{c1::x}}", "Back Extra": "", Source: "" } })], OPTS, noMedia);
++        expect(report.created).toBe(1);
++        const notes = [...fake.notes.values()];
++        expect(notes).toHaveLength(1);
++        expect(notes[0].modelName).toBe("Obsidian Cloze");
++    });
++
++    test("dry run changes nothing in Anki, even the models", async () => {
++        const { fake, client } = setup();
++        const report = await runSync(client, [draft("a"), draft("b")], { ...OPTS, dryRun: true }, noMedia);
++        expect(report.dryRun).toBe(true);
++        expect(report.plan.create).toHaveLength(2);
++        expect(fake.models.size).toBe(0);
++        expect(fake.notes.size).toBe(0);
++        expect(fake.calls.filter((c) => ["createModel", "createDeck", "addNotes"].includes(c))).toEqual([]);
++    });
++
++    test("dry run against an existing collection reports real differences", async () => {
++        const { client } = setup();
++        await runSync(client, [draft("a")], OPTS, noMedia);
++        const report = await runSync(client, [draft("a", { syncHash: "x" }), draft("n")], { ...OPTS, dryRun: true }, noMedia);
++        expect(report.plan.update).toHaveLength(1);
++        expect(report.plan.create).toHaveLength(1);
++    });
++
++    test("writing cards that have no id is refused", async () => {
++        const { client } = setup();
++        const noId = { ...draft("a"), obsidianId: null };
++        await expect(runSync(client, [noId], OPTS, noMedia)).rejects.toThrow("no id yet");
++    });
++
++    test("old AnkiConnect versions are rejected", async () => {
++        const { fake, client } = setup();
++        fake.version = 5;
++        await expect(runSync(client, [draft("a")], OPTS, noMedia)).rejects.toThrow("too old");
++    });
++
++    test("notes refused by Anki become problems, the rest still sync", async () => {
++        const { fake, client } = setup();
++        fake.refuseNotesWithText = "front bad";
++        const report = await runSync(client, [draft("bad"), draft("ok")], OPTS, noMedia);
++        expect(report.created).toBe(1);
++        expect(report.problems.filter((p) => p.kind === "note-failed")).toHaveLength(1);
++    });
++
++    test("a failing update is reported without aborting the others", async () => {
++        const { fake, client } = setup();
++        await runSync(client, [draft("a"), draft("b")], OPTS, noMedia);
++        fake.failActions.add("updateNoteFields");
++        const report = await runSync(client, [draft("a", { syncHash: "1" }), draft("b", { syncHash: "2" })], OPTS, noMedia);
++        expect(report.updated).toBe(0);
++        expect(report.problems.filter((p) => p.kind === "note-failed")).toHaveLength(2);
++    });
++
++    test("media is stored once per file; missing media is a problem, not a crash", async () => {
++        const { fake, client } = setup();
++        const media = [{ filename: "a.png", linkTarget: "x/a.png" }, { filename: "gone.png", linkTarget: "gone.png" }];
++        const provider: MediaProvider = async (ref) => (ref.filename === "a.png" ? "QUJD" : null);
++        const report = await runSync(client, [draft("a", { media }), draft("b", { media })], OPTS, provider);
++        expect(report.mediaStored).toBe(1);
++        expect(fake.media.get("a.png")).toBe("QUJD");
++        expect(report.problems.filter((p) => p.kind === "media-missing")).toHaveLength(1);
++        expect(report.created).toBe(2);
++    });
++
++    test("large batches are chunked", async () => {
++        const { fake, client } = setup();
++        const drafts = Array.from({ length: 120 }, (_, i) => draft(`id${i}`));
++        const report = await runSync(client, drafts, OPTS, noMedia);
++        expect(report.created).toBe(120);
++        expect(fake.calls.filter((c) => c === "addNotes")).toHaveLength(3);
++    });
++});
++
++describe("models", () => {
++    test("prefix sanitising", () => {
++        expect(sanitizeModelPrefix('A"b*c:d_e')).toBe("Abcde");
++        expect(sanitizeModelPrefix("  ")).toBe("Obsidian");
++    });
++
++    test("definitions are consistent", () => {
++        const defs = buildModelDefinitions("X");
++        expect(defs.cloze.isCloze).toBe(true);
++        expect(defs.reversed.cardTemplates).toHaveLength(2);
++        for (const kind of ["basic", "reversed", "cloze"] as const) {
++            expect(defs[kind].inOrderFields.includes("ObsidianID")).toBe(true);
++            expect(defs[kind].inOrderFields.includes("SyncHash")).toBe(true);
++            for (const f of contentFieldNames(kind)) expect(defs[kind].inOrderFields.includes(f)).toBe(true);
++        }
++    });
++
++    test("ensureModels refuses a foreign model that lacks bookkeeping fields", async () => {
++        const { fake, client } = setup();
++        fake.models.set("Obsidian Basic", ["Front", "Back"]);
++        await expect(ensureModels(client, "Obsidian")).rejects.toThrow("missing field(s): Source, ObsidianID, SyncHash");
++    });
++
++    test("ensureModels leaves valid existing models alone", async () => {
++        const { fake, client } = setup();
++        await ensureModels(client, "Obsidian");
++        fake.calls.length = 0;
++        await ensureModels(client, "Obsidian");
++        expect(fake.calls.includes("createModel")).toBe(false);
++    });
++
++    test("withBookkeeping", () => {
++        expect(withBookkeeping(draft("a"))["ObsidianID"]).toBe("a");
++        expect(withBookkeeping({ ...draft("a"), obsidianId: null })["ObsidianID"]).toBe("");
++    });
++});
+diff --git a/tests/unit/anki/sync-planner.test.ts b/tests/unit/anki/sync-planner.test.ts
+new file mode 100644
+index 0000000..5067de3
+--- /dev/null
++++ b/tests/unit/anki/sync-planner.test.ts
+@@ -0,0 +1,119 @@
++import { AnkiNoteDraft, RemoteNote } from "src/anki/anki-types";
++import { modelNamesFor } from "src/anki/anki-models";
++import { planSync, summarizePlan } from "src/anki/sync-planner";
++
++const modelNames = modelNamesFor("Obsidian");
++const OPTS = { deleteOrphans: false, modelNames };
++
++const draft = (id: string | null, over: Partial<AnkiNoteDraft> = {}): AnkiNoteDraft => ({
++    obsidianId: id, kind: "basic", deckName: "Obsidian::a",
++    fields: { Front: "f", Back: "b", Source: "s" }, tags: ["obsidian"],
++    media: [], syncHash: "h1", sourcePath: "n.md", lineNo: 0, ...over,
++});
++
++const remote = (id: string, over: Partial<RemoteNote> = {}): RemoteNote => ({
++    noteId: Math.floor(Math.random() * 1e6), modelName: modelNames.basic,
++    fields: { ObsidianID: id, SyncHash: "h1" }, tags: ["obsidian"],
++    cardIds: [11], deckName: "Obsidian::a", ...over,
++});
++
++describe("planSync", () => {
++    test("new card is created; id-less card (dry run) is created too", () => {
++        const plan = planSync([draft("x"), draft(null)], [], OPTS);
++        expect(plan.create).toHaveLength(2);
++        expect(plan.update).toHaveLength(0);
++    });
++
++    test("identical card is unchanged", () => {
++        const plan = planSync([draft("x")], [remote("x")], OPTS);
++        expect(plan.unchanged).toBe(1);
++        expect(plan.create).toHaveLength(0);
++        expect(plan.update).toHaveLength(0);
++    });
++
++    test("changed hash -> fields update only", () => {
++        const plan = planSync([draft("x", { syncHash: "h2" })], [remote("x")], OPTS);
++        expect(plan.update).toHaveLength(1);
++        expect(plan.update[0].fieldsChanged).toBe(true);
++        expect(plan.update[0].tagsChanged).toBe(false);
++        expect(plan.update[0].deckChanged).toBe(false);
++    });
++
++    test("missing managed tag is added but user tags are preserved", () => {
++        const plan = planSync(
++            [draft("x", { tags: ["obsidian", "obsidian::N"] })],
++            [remote("x", { tags: ["obsidian", "mine"] })],
++            OPTS,
++        );
++        expect(plan.update[0].tagsChanged).toBe(true);
++        expect(plan.update[0].mergedTags).toEqual(["obsidian", "mine", "obsidian::N"]);
++    });
++
++    test("extra user tags alone are not a change", () => {
++        const plan = planSync([draft("x")], [remote("x", { tags: ["obsidian", "mine"] })], OPTS);
++        expect(plan.unchanged).toBe(1);
++    });
++
++    test("deck move is detected; unknown remote deck is ignored", () => {
++        const moved = planSync([draft("x", { deckName: "Obsidian::b" })], [remote("x")], OPTS);
++        expect(moved.update[0].deckChanged).toBe(true);
++        const unknown = planSync([draft("x", { deckName: "Obsidian::b" })], [remote("x", { deckName: null })], OPTS);
++        expect(unknown.unchanged).toBe(1);
++    });
++
++    test("changed card type replaces the note", () => {
++        const plan = planSync([draft("x", { kind: "cloze" })], [remote("x")], OPTS);
++        expect(plan.replace).toHaveLength(1);
++        expect(plan.create).toHaveLength(1);
++        expect(plan.update).toHaveLength(0);
++    });
++
++    test("orphans are kept by default", () => {
++        const plan = planSync([draft("x")], [remote("x"), remote("gone")], OPTS);
++        expect(plan.orphans).toHaveLength(1);
++        expect(plan.remove).toHaveLength(0);
++    });
++
++    test("orphans are removed when deletion is enabled", () => {
++        const plan = planSync([draft("x")], [remote("x"), remote("gone")], { ...OPTS, deleteOrphans: true });
++        expect(plan.remove).toHaveLength(1);
++        expect(plan.orphans).toHaveLength(0);
++    });
++
++    test("deletion is blocked when the scan found no cards at all", () => {
++        const plan = planSync([], [remote("a"), remote("b")], { ...OPTS, deleteOrphans: true });
++        expect(plan.remove).toHaveLength(0);
++        expect(plan.orphans).toHaveLength(2);
++        expect(plan.problems[0].kind).toBe("empty-scan-delete-blocked");
++    });
++
++    test("duplicate local ids are skipped and reported", () => {
++        const plan = planSync([draft("x"), draft("x", { lineNo: 5 }), draft("y")], [remote("x")], { ...OPTS, deleteOrphans: true });
++        expect(plan.problems.filter((p) => p.kind === "duplicate-id")).toHaveLength(1);
++        expect(plan.create).toHaveLength(1);
++        // the ambiguous id must neither be updated nor have its Anki note deleted
++        expect(plan.remove).toHaveLength(0);
++        expect(plan.update).toHaveLength(0);
++    });
++
++    test("duplicate remote notes: first wins, problem reported", () => {
++        const plan = planSync([draft("x")], [remote("x", { noteId: 1 }), remote("x", { noteId: 2 })], OPTS);
++        expect(plan.problems.filter((p) => p.kind === "duplicate-remote")).toHaveLength(1);
++        expect(plan.unchanged).toBe(1);
++    });
++
++    test("remote notes without ObsidianID are not ours and are ignored", () => {
++        const plan = planSync([draft("x")], [remote("", { fields: {} })], { ...OPTS, deleteOrphans: true });
++        expect(plan.remove).toHaveLength(0);
++        expect(plan.create).toHaveLength(1);
++    });
++
++    test("summary text", () => {
++        const plan = planSync([draft("x")], [remote("gone")], OPTS);
++        expect(summarizePlan(plan)).toBe("1 to create, 0 to update, 0 unchanged, 1 orphaned (kept)");
++        const big = planSync([draft("x", { kind: "cloze" }), draft("x", { kind: "cloze" })], [remote("x"), remote("g")], { ...OPTS, deleteOrphans: true });
++        expect(summarizePlan(big)).toContain("1 problem(s)");
++        const rep = planSync([draft("x", { kind: "cloze" })], [remote("x"), remote("g")], { ...OPTS, deleteOrphans: true });
++        expect(summarizePlan(rep)).toBe("1 to create, 0 to update, 0 unchanged, 1 to replace (type changed), 1 to delete");
++    });
++});

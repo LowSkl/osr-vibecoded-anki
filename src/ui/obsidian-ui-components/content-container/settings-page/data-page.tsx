@@ -296,6 +296,8 @@ export class DataPage extends SettingsPage {
                     });
             });
 
+        this.addAnkiSyncGroup();
+
         new SettingGroup(this.containerEl)
             .setHeading(t("GROUP_RESET_SETTINGS"))
             .addSetting((setting: Setting) => {
@@ -319,6 +321,160 @@ export class DataPage extends SettingsPage {
                                 ).open();
                             });
                     });
+            });
+    }
+
+    /**
+     * Settings for the one-way (content) sync to Anki via the AnkiConnect add-on.
+     */
+    private addAnkiSyncGroup(): void {
+        const settings = this.settingsManager.settings;
+        const anki = this.plugin.commandManager.ankiSyncService;
+
+        const textSetting = (
+            name: string,
+            desc: string,
+            get: () => string,
+            set: (value: string) => void,
+            placeholder?: string,
+        ) => {
+            return (setting: Setting) => {
+                setting
+                    .setName(name)
+                    .setDesc(desc)
+                    .addText((text) => {
+                        text.setValue(get()).onChange(async (value) => {
+                            set(value.trim());
+                            await this.settingsManager.save();
+                        });
+                        if (placeholder) text.setPlaceholder(placeholder);
+                    });
+            };
+        };
+
+        const toggleSetting = (
+            name: string,
+            desc: string,
+            get: () => boolean,
+            set: (value: boolean) => void,
+        ) => {
+            return (setting: Setting) => {
+                setting
+                    .setName(name)
+                    .setDesc(desc)
+                    .addToggle((toggle) =>
+                        toggle.setValue(get()).onChange(async (value) => {
+                            set(value);
+                            await this.settingsManager.save();
+                        }),
+                    );
+            };
+        };
+
+        new SettingGroup(this.containerEl)
+            .setHeading("Anki sync (AnkiConnect)")
+            .addSetting((setting: Setting) => {
+                setting.setDesc(
+                    "Copies your flashcards to Anki as notes. Requires Anki to be running with the AnkiConnect add-on (code 2055492159). Run the preview first: the first real sync adds a block id (^sr-id-…) to the end of every card line in your notes.",
+                );
+            })
+            .addSetting(
+                textSetting(
+                    "AnkiConnect URL",
+                    "Default: http://127.0.0.1:8765",
+                    () => settings.ankiConnectUrl,
+                    (v) => (settings.ankiConnectUrl = v),
+                    "http://127.0.0.1:8765",
+                ),
+            )
+            .addSetting(
+                textSetting(
+                    "AnkiConnect API key",
+                    "Only if you configured one in the add-on. Stored unencrypted in this plugin's data.json.",
+                    () => settings.ankiApiKey,
+                    (v) => (settings.ankiApiKey = v),
+                ),
+            )
+            .addSetting(
+                textSetting(
+                    "Root deck",
+                    "Decks are created below this one, e.g. Obsidian::science::physics",
+                    () => settings.ankiRootDeck,
+                    (v) => (settings.ankiRootDeck = v),
+                    "Obsidian",
+                ),
+            )
+            .addSetting(
+                textSetting(
+                    "Note type prefix",
+                    "Anki note types are named '<prefix> Basic', '<prefix> Basic (and reversed)' and '<prefix> Cloze'.",
+                    () => settings.ankiModelPrefix,
+                    (v) => (settings.ankiModelPrefix = v),
+                    "Obsidian",
+                ),
+            )
+            .addSetting(
+                textSetting(
+                    "Tag prefix",
+                    "Cards get the tags <prefix> and <prefix>::<note name>. Leave empty for no tags.",
+                    () => settings.ankiTagPrefix,
+                    (v) => (settings.ankiTagPrefix = v),
+                    "obsidian",
+                ),
+            )
+            .addSetting(
+                toggleSetting(
+                    "Drop the flashcard tag from deck names",
+                    "#flashcards/science becomes the deck 'science' instead of 'flashcards::science'.",
+                    () => settings.ankiStripRootTag,
+                    (v) => (settings.ankiStripRootTag = v),
+                ),
+            )
+            .addSetting(
+                toggleSetting(
+                    "Show heading context on the card",
+                    "Adds the headings above the card to the small source line under the answer.",
+                    () => settings.ankiIncludeContext,
+                    (v) => (settings.ankiIncludeContext = v),
+                ),
+            )
+            .addSetting(
+                toggleSetting(
+                    "Delete Anki notes whose card was removed from Obsidian",
+                    "Off by default. When off they are only reported. Deleting also deletes their review history in Anki.",
+                    () => settings.ankiDeleteOrphans,
+                    (v) => (settings.ankiDeleteOrphans = v),
+                ),
+            )
+            .addSetting(
+                toggleSetting(
+                    "Sync review history with Anki",
+                    "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",
+                    () => settings.ankiSyncReviews,
+                    (v) => (settings.ankiSyncReviews = v),
+                ),
+            )
+            .addSetting((setting: Setting) => {
+                setting
+                    .setName("Actions")
+                    .addButton((button) =>
+                        button.setButtonText("Test connection").onClick(async () => {
+                            await anki.testConnection();
+                        }),
+                    )
+                    .addButton((button) =>
+                        button.setButtonText("Preview").onClick(async () => {
+                            await anki.run(true);
+                        }),
+                    )
+                    .addButton((button) =>
+                        button
+                            .setButtonText("Sync now")
+                            .setCta()
+                            .onClick(async () => {
+                                await anki.run(false);
+                            }),
+                    );
             });
     }
 }

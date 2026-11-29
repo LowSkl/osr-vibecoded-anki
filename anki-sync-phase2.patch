@@ -1,0 +1,2066 @@
+diff --git a/docs/docs/en/anki-sync.md b/docs/docs/en/anki-sync.md
+index b7389ca..5bf7b04 100644
+--- a/docs/docs/en/anki-sync.md
++++ b/docs/docs/en/anki-sync.md
+@@ -5,9 +5,9 @@ Copies your flashcards to [Anki](https://apps.ankiweb.net/) through the
+ in Anki (desktop, AnkiDroid, AnkiMobile) and use Anki features such as image occlusion add-ons,
+ filtered decks or the FSRS optimizer.
+ 
+-!!! warning "Status: content sync only"
+-    This is **phase 1**. Card *content* flows Obsidian → Anki. Scheduling data is **not** merged:
+-    reviews done in Obsidian and in Anki are tracked separately. Review-log merging is planned.
++!!! info "What is synchronised"
++    Card *content* flows Obsidian → Anki. Optionally (setting *Sync review history with Anki*) your
++    *review history* flows both ways, see [Review history](#review-history) below.
+ 
+ ## Setup
+ 
+@@ -48,6 +48,34 @@ configuration).
+ | Card deleted in Obsidian | Reported as *orphaned* and kept. Deleted only if you enable *Delete Anki notes whose card was removed*. A sync that finds **no** cards at all never deletes anything. |
+ | Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate. |
+ 
++## Review history
++
++Off by default. When enabled, every sync also exchanges reviews:
++
++- **Anki → Obsidian.** Reviews you did in Anki (for example on your phone) are replayed on the Obsidian
++  card with the time they really happened, using the scheduling algorithm you selected (SM-2 or FSRS).
++- **Obsidian → Anki.** Each grade (Again/Hard/Good/Easy) you give in Obsidian is queued and answered in
++  Anki during the next sync.
++
++Things to know:
++
++- Only reviews made **after** you enable the setting are sent to Anki. Anki reviews of synced cards are
++  imported from the beginning.
++- Obsidian grades arrive in Anki stamped with the time of the **sync**, not of the review (AnkiConnect
++  cannot back-date). Sync soon after reviewing if that matters to you.
++- Each side keeps its own scheduler, so due dates end up **close, not identical** (different
++  parameters, learning steps, fuzz). If you optimise FSRS weights in Anki they will diverge more.
++- A review we sent to Anki is never applied back, and a review is never applied twice. As a safety net an
++  Anki review that is not newer than the last review Obsidian knows about is skipped.
++  If both sides reviewed the same card between syncs, both reviews are exchanged; the later one wins
++  in each scheduler.
++- Not synchronised: *Reset* (forget) in Obsidian, manual reschedules / forgetting in Anki, reviews in
++  filtered/cram decks, and explicitly numbered clozes (`==1;;…==`, their card order cannot be matched
++  reliably). The preview tells you how many reviews would be dropped.
++- The bookkeeping lives in `anki-sync-state.json` inside the plugin folder (per device). Do not delete
++  it while you keep using the sync: it remembers which Anki reviews were already handled.
++- Needs a recent AnkiConnect (it must support `getReviewsOfCards` and `answerCards`).
++
+ ## Supported card content
+ 
+ Basic, reversed, multi-line and cloze cards. Bold/italic/strike/highlight, lists, quotes, inline and
+@@ -60,7 +88,7 @@ numbered and un-numbered clozes.
+ 
+ ## Limitations
+ 
+-- Obsidian → Anki only. Anki edits are not read back, and review progress is not synchronised yet.
++- Card content flows Obsidian → Anki only; edits to card text in Anki are not read back.
+ - Needs Anki running. There is no AnkiWeb API.
+ - Block ids of cards that already had a *foreign* block id (not `^sr-id-…`) are combined with the note
+   path to form the Anki id; renaming or moving such a note makes the old Anki note an orphan.
+diff --git a/jest.config.js b/jest.config.js
+index 12755dd..b721723 100644
+--- a/jest.config.js
++++ b/jest.config.js
+@@ -28,6 +28,8 @@ export default {
+         "src/command-manager.ts",
+         "src/anki/anki-sync-service.ts",
+         "src/anki/anki-report-modal.ts",
++        "src/anki/anki-review-applier.ts",
++        "src/anki/review-hook.ts",
+         "src/scheduling/reminder-manager.ts",
+         "src/data/data-manager.ts",
+         "src/data/debug-logger.ts",
+diff --git a/src/anki/anki-connect-client.ts b/src/anki/anki-connect-client.ts
+index 02e0c7d..cbc4c94 100644
+--- a/src/anki/anki-connect-client.ts
++++ b/src/anki/anki-connect-client.ts
+@@ -73,6 +73,25 @@ interface RawNoteInfo {
+ interface RawCardInfo {
+     cardId: number;
+     deckName: string;
++    ord: number;
++    note: number;
++}
++
++/** One row of Anki's revlog as returned by `getReviewsOfCards`. */
++export interface RawRevlogEntry {
++    /** Review time, epoch milliseconds (also the primary key of the revlog row). */
++    id: number;
++    /** 1-4; 0 for manual reschedules. */
++    ease: number;
++    /** 0 learn, 1 review, 2 relearn, 3 filtered/cram, 4 manual. */
++    type: number;
++}
++
++export interface CardInfo {
++    cardId: number;
++    deckName: string;
++    ord: number;
++    noteId: number;
+ }
+ 
+ export class AnkiConnectClient {
+@@ -182,18 +201,56 @@ export class AnkiConnectClient {
+         return result;
+     }
+ 
+-    /** Returns a cardId -> deckName map. */
+-    async cardDecks(cardIds: number[], chunkSize = 500): Promise<Map<number, string>> {
+-        const result = new Map<number, string>();
++    async cardsInfo(cardIds: number[], chunkSize = 500): Promise<CardInfo[]> {
++        const result: CardInfo[] = [];
+         for (const chunk of chunked(cardIds, chunkSize)) {
+             const raw = await this.invoke<RawCardInfo[]>("cardsInfo", { cards: chunk });
+             for (const info of raw) {
+-                if (info && typeof info.cardId === "number") result.set(info.cardId, info.deckName);
++                // AnkiConnect returns {} for ids that no longer exist.
++                if (info && typeof info.cardId === "number") {
++                    result.push({
++                        cardId: info.cardId,
++                        deckName: info.deckName,
++                        ord: info.ord,
++                        noteId: info.note,
++                    });
++                }
++            }
++        }
++        return result;
++    }
++
++    /** Returns a cardId -> deckName map. */
++    async cardDecks(cardIds: number[], chunkSize = 500): Promise<Map<number, string>> {
++        const infos = await this.cardsInfo(cardIds, chunkSize);
++        return new Map(infos.map((i) => [i.cardId, i.deckName]));
++    }
++
++    /** Full review history of the given cards, keyed by card id. */
++    async getReviewsOfCards(
++        cardIds: number[],
++        chunkSize = 200,
++    ): Promise<Map<number, RawRevlogEntry[]>> {
++        const result = new Map<number, RawRevlogEntry[]>();
++        for (const chunk of chunked(cardIds, chunkSize)) {
++            const raw = await this.invoke<Record<string, RawRevlogEntry[]>>("getReviewsOfCards", {
++                cards: chunk,
++            });
++            for (const [cardId, entries] of Object.entries(raw ?? {})) {
++                result.set(Number(cardId), entries ?? []);
+             }
+         }
+         return result;
+     }
+ 
++    /**
++     * Answers cards in Anki "now" (ease 1-4). Returns one boolean per answer. The review is
++     * stamped with the current time; AnkiConnect cannot back-date it.
++     */
++    answerCards(answers: { cardId: number; ease: number }[]): Promise<boolean[]> {
++        return this.invoke<boolean[]>("answerCards", { answers });
++    }
++
+     /** Returns one id per input note; null where Anki refused the note. */
+     addNotes(notes: AnkiAddNoteParams[]): Promise<(number | null)[]> {
+         return this.invoke<(number | null)[]>("addNotes", { notes });
+diff --git a/src/anki/anki-report-modal.ts b/src/anki/anki-report-modal.ts
+index 7c13720..e9a61cb 100644
+--- a/src/anki/anki-report-modal.ts
++++ b/src/anki/anki-report-modal.ts
+@@ -36,6 +36,26 @@ export class AnkiReportModal extends Modal {
+             });
+         }
+ 
++        if (report.reviews) {
++            const r = report.reviews;
++            contentEl.createEl("h4", { text: "Review history" });
++            contentEl.createEl("p", {
++                text: r.dryRun
++                    ? `Would apply ${r.pulledReviews} review(s) from Anki to ${r.pulledCards} card(s) and send ${r.pushedReviews} review(s) to Anki.`
++                    : `Applied ${r.pulledReviews} review(s) from Anki to ${r.pulledCards} card(s); sent ${r.pushedReviews} review(s) to Anki.`,
++            });
++            if (r.waiting > 0) {
++                contentEl.createEl("p", {
++                    text: `${r.waiting} review(s) are waiting for their card to appear in Anki.`,
++                });
++            }
++            if (r.discarded > 0) {
++                contentEl.createEl("p", {
++                    text: `${r.discarded} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.`,
++                });
++            }
++        }
++
+         this.list("Will be created", report.plan.create.map((d) => `${d.sourcePath}:${d.lineNo + 1}`));
+         this.list(
+             "Will be updated",
+diff --git a/src/anki/anki-review-applier.ts b/src/anki/anki-review-applier.ts
+new file mode 100644
+index 0000000..f15c156
+--- /dev/null
++++ b/src/anki/anki-review-applier.ts
+@@ -0,0 +1,76 @@
++import moment from "moment";
++
++import { AnkiReview } from "src/anki/anki-types";
++import { isNewerThanLocal } from "src/anki/review-freshness";
++import { gradeToReviewResponse } from "src/anki/review-hook";
++import { Card } from "src/data/data-structures/card/card";
++import { Question } from "src/data/data-structures/card/questions/question";
++import { DataStore } from "src/data/data-store/base/data-store";
++import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
++import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
++import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
++import { RepItemScheduleInfoFsrs } from "src/scheduling/algorithms/fsrs/rep-item-schedule-info-fsrs";
++import { RepItemScheduleInfoOsr } from "src/scheduling/algorithms/osr/rep-item-schedule-info-osr";
++import { DueDateHistogram } from "src/scheduling/due-date-histogram";
++import { runWithDateProvider, StaticDateProvider } from "src/utils/dates";
++
++/**
++ * Applies reviews that were done in Anki to the matching Obsidian card, using whichever
++ * scheduling algorithm the user selected (SM-2 or FSRS) and the real time of each review.
++ *
++ * Obsidian-coupled glue (excluded from unit test coverage).
++ */
++export async function applyAnkiReviews(
++    question: Question,
++    card: Card,
++    reviews: AnkiReview[],
++): Promise<void> {
++    const algorithm = SRAlgorithm.getInstance();
++    const notePath = question.note.filePath;
++
++    for (const review of reviews) {
++        // Already reflected in the schedule (e.g. lost sync state, second device)? Skip it.
++        if (!isNewerThanLocal(review.id, localLastReviewAt(card))) continue;
++
++        const at = moment(review.id);
++        const response = gradeToReviewResponse(review.grade);
++
++        // The algorithms read "now" from the global date provider, so calculate as of the moment
++        // the review happened, not as of the moment we sync.
++        card.scheduleInfo = runWithDateProvider(new StaticDateProvider(at), () => {
++            const histogram = new DueDateHistogram();
++            if (!card.hasSchedule) {
++                return algorithm.cardGetNewSchedule(response, notePath, histogram);
++            }
++            let current: RepItemScheduleInfo = card.scheduleInfo;
++            if (
++                algorithm.algorithmType === SRAlgorithmType.SM_2_OSR &&
++                current instanceof RepItemScheduleInfoOsr
++            ) {
++                // SM-2 uses "days overdue at review time"; rebuild it relative to the review date.
++                current = new RepItemScheduleInfoOsr(
++                    current.dueDate,
++                    current.interval,
++                    current.latestEase,
++                );
++            }
++            return algorithm.cardCalcUpdatedSchedule(response, current, histogram);
++        });
++    }
++
++    await DataStore.getInstance().writeSchedule(question);
++}
++
++/** When Obsidian last saw this card reviewed (see review-freshness.ts for the granularity). */
++function localLastReviewAt(card: Card): number | null {
++    const schedule = card.scheduleInfo;
++    if (!card.hasSchedule || !schedule) return null;
++    if (schedule instanceof RepItemScheduleInfoFsrs) {
++        return schedule.lastReview ? schedule.lastReview.valueOf() : null;
++    }
++    if (schedule.dueDate) {
++        // SM-2: only due date + interval are stored, so the review day is due - interval.
++        return schedule.dueDate.clone().subtract(schedule.interval, "d").startOf("day").valueOf();
++    }
++    return null;
++}
+diff --git a/src/anki/anki-sync-service.ts b/src/anki/anki-sync-service.ts
+index e98ce39..6ab996d 100644
+--- a/src/anki/anki-sync-service.ts
++++ b/src/anki/anki-sync-service.ts
+@@ -1,4 +1,4 @@
+-import { arrayBufferToBase64, Notice, requestUrl, TFile } from "obsidian";
++import { arrayBufferToBase64, normalizePath, Notice, requestUrl, TFile } from "obsidian";
+ 
+ import {
+     AnkiConnectClient,
+@@ -6,10 +6,22 @@ import {
+     HttpTransport,
+ } from "src/anki/anki-connect-client";
+ import { AnkiReportModal } from "src/anki/anki-report-modal";
++import { applyAnkiReviews } from "src/anki/anki-review-applier";
+ import { AnkiNoteDraft, AnkiNoteKind, SyncProblem } from "src/anki/anki-types";
+ import { buildDraft, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
+ import { generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
+-import { MediaProvider, runSync, SyncReport } from "src/anki/sync-engine";
++import { modelNamesFor } from "src/anki/anki-models";
++import { AnkiReviewRecorder } from "src/anki/review-recorder";
++import {
++    ApplyPulled,
++    buildCardRefs,
++    cardIdxForOrd,
++    makeOrdLookup,
++    ReviewSyncReport,
++    runReviewSync,
++} from "src/anki/review-sync-engine";
++import { ReviewSyncStateStore } from "src/anki/review-sync-state";
++import { fetchRemoteNotes, MediaProvider, runSync, SyncReport } from "src/anki/sync-engine";
+ import { CardType, Question } from "src/data/data-structures/card/questions/question";
+ import { TopicPath } from "src/data/data-structures/deck/topic-path";
+ import { SettingsUtil, SRSettings } from "src/data/settings";
+@@ -28,6 +40,8 @@ interface CollectResult {
+     problems: SyncProblem[];
+     /** Cards that got (or, in a dry run, would get) a new block id written into their note. */
+     newIdCount: number;
++    /** Questions of this scan by their Anki id, needed to apply pulled reviews. */
++    questions: Map<string, Question>;
+ }
+ 
+ const obsidianTransport: HttpTransport = async (url, body) => {
+@@ -41,10 +55,22 @@ const obsidianTransport: HttpTransport = async (url, body) => {
+     return { status: response.status, text: response.text };
+ };
+ 
++const STATE_FILE_NAME = "anki-sync-state.json";
++
+ export class AnkiSyncService {
+     private running = false;
++    private readonly stateStore: ReviewSyncStateStore;
+ 
+-    constructor(private readonly plugin: SRPlugin) {}
++    constructor(private readonly plugin: SRPlugin) {
++        const adapter = plugin.app.vault.adapter;
++        const statePath = (): string => normalizePath(`${plugin.manifest.dir}/${STATE_FILE_NAME}`);
++        this.stateStore = new ReviewSyncStateStore({
++            read: async () => ((await adapter.exists(statePath())) ? adapter.read(statePath()) : null),
++            write: async (text) => adapter.write(statePath(), text),
++        });
++        // From now on every graded card is queued for Anki (only while the setting is on).
++        AnkiReviewRecorder.install(this.stateStore, () => this.settings.ankiSyncReviews);
++    }
+ 
+     private get settings(): SRSettings {
+         return this.plugin.dataManager.settingsManager.settings;
+@@ -91,6 +117,11 @@ export class AnkiSyncService {
+             );
+             report.problems.unshift(...collected.problems);
+ 
++            if (this.settings.ankiSyncReviews) {
++                report.reviews = await this.syncReviews(collected, dryRun);
++                report.problems.push(...report.reviews.problems);
++            }
++
+             new AnkiReportModal(this.plugin.app, report, collected.newIdCount).open();
+             return report;
+         } catch (e) {
+@@ -106,6 +137,46 @@ export class AnkiSyncService {
+         }
+     }
+ 
++    /**
++     * Two-way exchange of review history. Anki -> Obsidian reviews are replayed on the card's
++     * schedule with their real timestamps; Obsidian -> Anki reviews are answered in Anki now.
++     */
++    private async syncReviews(collected: CollectResult, dryRun: boolean): Promise<ReviewSyncReport> {
++        const client = this.createClient();
++        const modelNames = modelNamesFor(this.settings.ankiModelPrefix);
++        const remote = await fetchRemoteNotes(client, modelNames);
++        const cards = await buildCardRefs(client, remote, modelNames);
++
++        const draftsById = new Map<string, AnkiNoteDraft>();
++        for (const d of collected.drafts) if (d.obsidianId) draftsById.set(d.obsidianId, d);
++
++        const applyPulled: ApplyPulled = async (item) => {
++            const question = collected.questions.get(item.obsidianId);
++            const draft = draftsById.get(item.obsidianId);
++            // Card removed from the vault, or its mapping is unknown: nothing to update.
++            if (!question || !draft) return;
++            const idx = cardIdxForOrd(draft, item.ord);
++            const card = idx >= 0 ? question.cards[idx] : undefined;
++            if (!card) return;
++            await applyAnkiReviews(question, card, item.reviews);
++        };
++
++        const report = await runReviewSync(
++            client,
++            cards,
++            makeOrdLookup(collected.drafts),
++            this.stateStore,
++            applyPulled,
++            { dryRun },
++        );
++
++        // Schedules were rewritten behind the plugin's back: refresh its deck tree.
++        if (!dryRun && report.pulledReviews > 0) {
++            await this.plugin.dataManager.sync();
++        }
++        return report;
++    }
++
+     private readonly mediaProvider: MediaProvider = async (ref, draft) => {
+         const { app } = this.plugin;
+         const file = app.metadataCache.getFirstLinkpathDest(ref.linkTarget, draft.sourcePath);
+@@ -116,7 +187,12 @@ export class AnkiSyncService {
+     private async collectDrafts(assignIds: boolean): Promise<CollectResult> {
+         const { app, dataManager } = this.plugin;
+         const settings = this.settings;
+-        const result: CollectResult = { drafts: [], problems: [], newIdCount: 0 };
++        const result: CollectResult = {
++            drafts: [],
++            problems: [],
++            newIdCount: 0,
++            questions: new Map<string, Question>(),
++        };
+ 
+         const draftOptions: DraftOptions = {
+             rootDeck: settings.ankiRootDeck,
+@@ -151,6 +227,8 @@ export class AnkiSyncService {
+ 
+                 // NB: the repo does not enable strictNullChecks, so `!built.ok` would not narrow.
+                 const built = buildDraft(input, draftOptions);
++                if (input.obsidianId) result.questions.set(input.obsidianId, question);
++
+                 if (built.ok === false) {
+                     result.problems.push({
+                         kind: built.reason === "empty-card" ? "empty-card" : "unsupported-cloze",
+diff --git a/src/anki/anki-types.ts b/src/anki/anki-types.ts
+index 69fdda7..ca6aee1 100644
+--- a/src/anki/anki-types.ts
++++ b/src/anki/anki-types.ts
+@@ -38,6 +38,12 @@ export interface AnkiNoteDraft {
+     media: AnkiMediaRef[];
+     /** Hash of everything that, if changed, requires the Anki note to be rewritten. */
+     syncHash: string;
++    /**
++     * Anki card ordinal for each Obsidian card of the question (index aligned with
++     * `question.cards`). `null` means the mapping is unknown (explicitly numbered clozes), in
++     * which case review history is not synchronised for the question.
++     */
++    cardOrds?: number[] | null;
+     sourcePath: string;
+     /** Zero based line number of the question inside the note. */
+     lineNo: number;
+@@ -61,6 +67,7 @@ export interface SyncProblem {
+         | "empty-card"
+         | "duplicate-remote"
+         | "id-not-assignable"
++        | "review-sync-failed"
+         | "empty-scan-delete-blocked"
+         | "note-failed"
+         | "media-missing";
+@@ -69,3 +76,21 @@ export interface SyncProblem {
+     sourcePath?: string;
+     lineNo?: number;
+ }
++
++/** One Anki card, as needed for review synchronisation. */
++export interface AnkiCardRef {
++    cardId: number;
++    obsidianId: string;
++    /** Template ordinal (0 = first card of the note). */
++    ord: number;
++}
++
++/** Anki ease buttons: 1 Again, 2 Hard, 3 Good, 4 Easy. */
++export type AnkiGrade = 1 | 2 | 3 | 4;
++
++/** A review taken from Anki's revlog. `id` is the review time in epoch milliseconds. */
++export interface AnkiReview {
++    id: number;
++    cardId: number;
++    grade: AnkiGrade;
++}
+diff --git a/src/anki/cloze-converter.ts b/src/anki/cloze-converter.ts
+index 5f1d9ce..63d078d 100644
+--- a/src/anki/cloze-converter.ts
++++ b/src/anki/cloze-converter.ts
+@@ -100,7 +100,7 @@ function escapeRegex(s: string): string {
+ }
+ 
+ export type ClozeConversion =
+-    | { ok: true; text: string; clozeCount: number }
++    | { ok: true; text: string; clozeCount: number; explicitNumbers: boolean }
+     | { ok: false; reason: "no-cloze" | "unsupported-overlap" | "mixed-numbering" | "bad-number" };
+ 
+ interface ClozeMatch {
+@@ -168,5 +168,5 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
+     });
+     out += text.slice(pos);
+ 
+-    return { ok: true, text: out, clozeCount: ids.size };
++    return { ok: true, text: out, clozeCount: ids.size, explicitNumbers: numbered > 0 };
+ }
+diff --git a/src/anki/note-draft-builder.ts b/src/anki/note-draft-builder.ts
+index a7c9cec..f24b034 100644
+--- a/src/anki/note-draft-builder.ts
++++ b/src/anki/note-draft-builder.ts
+@@ -40,6 +40,7 @@ export type DraftResult =
+ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftResult {
+     const media: AnkiMediaRef[] = [];
+     const fields: Record<string, string> = {};
++    let cardOrds: number[] | null = input.type === "reversed" ? [0, 1] : [0];
+ 
+     const convert = (md: string): string => {
+         const r = markdownToAnkiHtml(md);
+@@ -57,6 +58,11 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
+                 detail: describeClozeFailure(result.reason),
+             };
+         }
++        // Simplified clozes: the i-th deletion is the i-th card in both worlds. With explicit
++        // numbers the order of the plugin's cards is not guaranteed to match Anki's ordinals.
++        cardOrds = result.explicitNumbers
++            ? null
++            : Array.from({ length: result.clozeCount }, (_, i) => i);
+         fields["Text"] = convert(result.text);
+         fields[CLOZE_EXTRA_FIELD] = "";
+     } else {
+@@ -84,6 +90,7 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
+             tags: buildTags(input.noteBasename, options.tagPrefix),
+             media: dedupeMedia(media),
+             syncHash,
++            cardOrds,
+             sourcePath: input.notePath,
+             lineNo: input.lineNo,
+         },
+diff --git a/src/anki/review-freshness.ts b/src/anki/review-freshness.ts
+new file mode 100644
+index 0000000..74c1976
+--- /dev/null
++++ b/src/anki/review-freshness.ts
+@@ -0,0 +1,16 @@
++/**
++ * Safety net against applying an Anki review twice.
++ *
++ * Card schedules live in the notes (and travel with the vault to other devices) while the sync
++ * bookkeeping lives in a per-device file. If that file is lost or a second device starts with an
++ * empty one, the whole Anki history would look "new". A review that is not newer than the last
++ * review Obsidian already knows about is, by definition, already reflected in (or superseded by)
++ * the card's schedule, so it is skipped.
++ *
++ * `localLastReviewAt` is epoch ms, or null when the card has never been reviewed in Obsidian.
++ * SM-2 only stores a due date and an interval, so the caller passes the START of the day it was
++ * last reviewed (SM-2 is day-granular); FSRS passes its exact `lastReview`.
++ */
++export function isNewerThanLocal(reviewAt: number, localLastReviewAt: number | null): boolean {
++    return localLastReviewAt === null || reviewAt > localLastReviewAt;
++}
+diff --git a/src/anki/review-hook.ts b/src/anki/review-hook.ts
+new file mode 100644
+index 0000000..8177a18
+--- /dev/null
++++ b/src/anki/review-hook.ts
+@@ -0,0 +1,53 @@
++import { AnkiGrade } from "src/anki/anki-types";
++import { AnkiReviewRecorder } from "src/anki/review-recorder";
++import { Card } from "src/data/data-structures/card/card";
++import { Question } from "src/data/data-structures/card/questions/question";
++import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
++
++/** Plugin response -> Anki ease. "Reset" is not a grade and is never sent to Anki. */
++export function reviewResponseToGrade(response: ReviewResponse): AnkiGrade | null {
++    switch (response) {
++        case ReviewResponse.Again:
++            return 1;
++        case ReviewResponse.Hard:
++            return 2;
++        case ReviewResponse.Good:
++            return 3;
++        case ReviewResponse.Easy:
++            return 4;
++        default:
++            return null;
++    }
++}
++
++export function gradeToReviewResponse(grade: AnkiGrade): ReviewResponse {
++    switch (grade) {
++        case 1:
++            return ReviewResponse.Again;
++        case 2:
++            return ReviewResponse.Hard;
++        case 3:
++            return ReviewResponse.Good;
++        default:
++            return ReviewResponse.Easy;
++    }
++}
++
++/**
++ * Called by the review screen after a card's schedule was updated.
++ * Obsidian-coupled glue (excluded from coverage); the logic lives in AnkiReviewRecorder.
++ */
++export function recordReviewForAnki(question: Question, card: Card, response: ReviewResponse): void {
++    if (!AnkiReviewRecorder.isActive()) return;
++    try {
++        void AnkiReviewRecorder.record({
++            notePath: question.note.filePath,
++            blockId: question.questionText.obsidianBlockId,
++            cardIdx: card.cardIdx,
++            grade: reviewResponseToGrade(response),
++            at: Date.now(),
++        });
++    } catch (e) {
++        console.error("SR: could not record review for Anki sync", e);
++    }
++}
+diff --git a/src/anki/review-recorder.ts b/src/anki/review-recorder.ts
+new file mode 100644
+index 0000000..49794c0
+--- /dev/null
++++ b/src/anki/review-recorder.ts
+@@ -0,0 +1,56 @@
++import { AnkiGrade } from "src/anki/anki-types";
++import { resolveQuestionId } from "src/anki/obsidian-id";
++import { ReviewSyncStateStore } from "src/anki/review-sync-state";
++
++export interface ReviewEvent {
++    notePath: string;
++    /** The question's block id as parsed from the note (with or without `^`), if any. */
++    blockId: string | null;
++    cardIdx: number;
++    /** null for responses that are not a grade (e.g. "Reset"). */
++    grade: AnkiGrade | null;
++    /** epoch ms */
++    at: number;
++}
++
++/**
++ * Process-wide recorder the review screen reports to. It is a no-op until the Anki sync
++ * installs a store AND the user enabled review syncing, so the review flow is unaffected
++ * (and needs no changes to its constructor or tests) when the feature is off.
++ */
++export class AnkiReviewRecorder {
++    private static store: ReviewSyncStateStore | null = null;
++    private static enabled: () => boolean = () => false;
++
++    static install(store: ReviewSyncStateStore, enabled: () => boolean): void {
++        this.store = store;
++        this.enabled = enabled;
++    }
++
++    static uninstall(): void {
++        this.store = null;
++        this.enabled = () => false;
++    }
++
++    static isActive(): boolean {
++        return this.store !== null && this.enabled();
++    }
++
++    /** Never throws: a bookkeeping problem must not interrupt a review session. */
++    static async record(event: ReviewEvent): Promise<void> {
++        try {
++            if (!this.isActive() || event.grade === null) return;
++            const obsidianId = resolveQuestionId(event.notePath, event.blockId);
++            // Cards without an id have never been synced to Anki, so there is nothing to match.
++            if (obsidianId === null) return;
++            await this.store!.addPending({
++                obsidianId,
++                cardIdx: event.cardIdx,
++                grade: event.grade,
++                at: event.at,
++            });
++        } catch (e) {
++            console.error("SR: could not record review for Anki sync", e);
++        }
++    }
++}
+diff --git a/src/anki/review-sync-engine.ts b/src/anki/review-sync-engine.ts
+new file mode 100644
+index 0000000..0004d29
+--- /dev/null
++++ b/src/anki/review-sync-engine.ts
+@@ -0,0 +1,250 @@
++import { AnkiConnectClient, chunked } from "src/anki/anki-connect-client";
++import {
++    AnkiCardRef,
++    AnkiNoteDraft,
++    AnkiNoteKind,
++    FIELD_OBSIDIAN_ID,
++    RemoteNote,
++    SyncProblem,
++} from "src/anki/anki-types";
++import {
++    OrdLookup,
++    planReviewSync,
++    PullItem,
++    ReviewSyncPlan,
++} from "src/anki/review-sync-planner";
++import {
++    PendingReview,
++    ReviewSyncState,
++    ReviewSyncStateStore,
++} from "src/anki/review-sync-state";
++
++export interface ReviewSyncReport {
++    dryRun: boolean;
++    /** Anki reviews applied (or, in a dry run, that would be applied) to Obsidian cards. */
++    pulledReviews: number;
++    pulledCards: number;
++    /** Obsidian reviews sent (or that would be sent) to Anki. */
++    pushedReviews: number;
++    /** Reviews still queued because their card is not in Anki yet. */
++    waiting: number;
++    /** Reviews dropped because the card cannot be mapped (explicitly numbered clozes). */
++    discarded: number;
++    problems: SyncProblem[];
++}
++
++/** Applies Anki reviews to the matching Obsidian card. Throw to signal failure. */
++export type ApplyPulled = (item: PullItem) => Promise<void>;
++
++const ANSWER_CHUNK = 100;
++
++/**
++ * Builds the Anki card list (card id, ObsidianID, ordinal) for the managed notes.
++ * Basic notes have exactly one card, so no extra request is needed for them; for notes with
++ * several cards the ordinal is read from Anki instead of being inferred from list order.
++ */
++export async function buildCardRefs(
++    client: AnkiConnectClient,
++    remoteNotes: RemoteNote[],
++    modelNames: Record<AnkiNoteKind, string>,
++): Promise<AnkiCardRef[]> {
++    const refs: AnkiCardRef[] = [];
++    const multiCardNotes = new Map<number, string>(); // noteId -> obsidianId
++
++    for (const note of remoteNotes) {
++        const obsidianId = note.fields[FIELD_OBSIDIAN_ID];
++        if (!obsidianId) continue;
++        if (note.modelName === modelNames.basic) {
++            if (note.cardIds.length > 0) {
++                refs.push({ cardId: note.cardIds[0], obsidianId, ord: 0 });
++            }
++        } else {
++            multiCardNotes.set(note.noteId, obsidianId);
++        }
++    }
++
++    if (multiCardNotes.size > 0) {
++        const cardIds = remoteNotes
++            .filter((n) => multiCardNotes.has(n.noteId))
++            .flatMap((n) => n.cardIds);
++        for (const info of await client.cardsInfo(cardIds)) {
++            const obsidianId = multiCardNotes.get(info.noteId);
++            if (obsidianId) refs.push({ cardId: info.cardId, obsidianId, ord: info.ord });
++        }
++    }
++    return refs;
++}
++
++/** (obsidianId, card index) -> Anki ordinal, from the drafts of the current vault scan. */
++export function makeOrdLookup(drafts: AnkiNoteDraft[]): OrdLookup {
++    const byId = new Map<string, AnkiNoteDraft>();
++    for (const d of drafts) if (d.obsidianId) byId.set(d.obsidianId, d);
++    return (obsidianId, cardIdx) => {
++        const draft = byId.get(obsidianId);
++        if (!draft) return undefined;
++        if (!draft.cardOrds) return null;
++        const ord = draft.cardOrds[cardIdx];
++        return ord === undefined ? null : ord;
++    };
++}
++
++/** Anki ordinal -> index of the Obsidian card, or -1 if it cannot be mapped. */
++export function cardIdxForOrd(draft: AnkiNoteDraft, ord: number): number {
++    return draft.cardOrds ? draft.cardOrds.indexOf(ord) : -1;
++}
++
++function key(p: PendingReview): string {
++    return `${p.obsidianId}|${p.cardIdx}|${p.at}|${p.grade}`;
++}
++
++/** Removes ONE occurrence per entry of `remove` (multiset difference). */
++function withoutPending(pending: PendingReview[], remove: PendingReview[]): PendingReview[] {
++    const counts = new Map<string, number>();
++    for (const r of remove) counts.set(key(r), (counts.get(key(r)) ?? 0) + 1);
++    return pending.filter((p) => {
++        const n = counts.get(key(p)) ?? 0;
++        if (n > 0) {
++            counts.set(key(p), n - 1);
++            return false;
++        }
++        return true;
++    });
++}
++
++export async function runReviewSync(
++    client: AnkiConnectClient,
++    cards: AnkiCardRef[],
++    ordOf: OrdLookup,
++    store: ReviewSyncStateStore,
++    applyPulled: ApplyPulled,
++    options: { dryRun: boolean },
++): Promise<ReviewSyncReport> {
++    const state = await store.load();
++    const cardIds = cards.map((c) => c.cardId);
++    const raw = await client.getReviewsOfCards(cardIds);
++    const plan = planReviewSync(cards, raw, state, ordOf);
++
++    const report: ReviewSyncReport = {
++        dryRun: options.dryRun,
++        pulledReviews: 0,
++        pulledCards: 0,
++        pushedReviews: 0,
++        waiting: plan.waiting.length,
++        discarded: plan.discard.length,
++        problems: [],
++    };
++
++    if (options.dryRun) {
++        report.pulledReviews = plan.pull.reduce((n, p) => n + p.reviews.length, 0);
++        report.pulledCards = plan.pull.length;
++        report.pushedReviews = plan.push.reduce((n, p) => n + p.reviews.length, 0);
++        return report;
++    }
++
++    // ---- 1. Anki -> Obsidian ----
++    let lowestFailedId: number | null = null;
++    // ids applied successfully; kept above a capped watermark so they are never applied twice
++    const appliedIds: number[] = [];
++    for (const item of plan.pull) {
++        try {
++            await applyPulled(item);
++            report.pulledReviews += item.reviews.length;
++            report.pulledCards++;
++            for (const r of item.reviews) appliedIds.push(r.id);
++        } catch (e) {
++            const first = item.reviews[0].id;
++            lowestFailedId = lowestFailedId === null ? first : Math.min(lowestFailedId, first);
++            report.problems.push(
++                problem(`Could not apply Anki reviews to ${item.obsidianId}: ${msg(e)}`, item.obsidianId),
++            );
++        }
++    }
++
++    // ---- 2. Obsidian -> Anki ----
++    const sent = await pushReviews(client, plan, report);
++
++    // ---- 3. Mark what we just created in Anki as ours ----
++    let ownIds: number[] = [];
++    if (sent.length > 0) {
++        try {
++            const pushedCardIds = [...new Set(plan.push.map((p) => p.cardId))];
++            const before = new Set<number>();
++            for (const id of pushedCardIds) for (const e of raw.get(id) ?? []) before.add(e.id);
++            const after = await client.getReviewsOfCards(pushedCardIds);
++            for (const entries of after.values()) {
++                for (const e of entries) if (!before.has(e.id)) ownIds.push(e.id);
++            }
++        } catch (e) {
++            // Without this the pushed reviews could come back on the next sync. Be loud.
++            report.problems.push(
++                problem(`Could not read back pushed reviews from Anki: ${msg(e)}`),
++            );
++            ownIds = [];
++        }
++    }
++
++    // ---- 4. Persist ----
++    const discarded = plan.discard;
++    await store.update((current: ReviewSyncState) => {
++        let watermark = Math.max(current.watermark, plan.maxSeenId, ...ownIds, 0);
++        if (lowestFailedId !== null) {
++            // never skip past a review that could not be applied; retry it next time
++            watermark = Math.max(current.watermark, Math.min(watermark, lowestFailedId - 1));
++        }
++        // "handled" ids above the watermark: our own pushes plus reviews already applied
++        const ignored = [
++            ...new Set([...current.ignoredRevlogIds, ...ownIds, ...appliedIds]),
++        ].filter((id) => id > watermark);
++        return {
++            ...current,
++            watermark,
++            ignoredRevlogIds: ignored,
++            pending: withoutPending(current.pending, [...sent, ...discarded]),
++        };
++    });
++
++    return report;
++}
++
++/** Sends queued reviews oldest-first; returns the ones Anki accepted. */
++async function pushReviews(
++    client: AnkiConnectClient,
++    plan: ReviewSyncPlan,
++    report: ReviewSyncReport,
++): Promise<PendingReview[]> {
++    const jobs = plan.push.flatMap((item) =>
++        item.reviews.map((review) => ({ cardId: item.cardId, review })),
++    );
++    const sent: PendingReview[] = [];
++
++    for (const chunk of chunked(jobs, ANSWER_CHUNK)) {
++        let results: boolean[];
++        try {
++            results = await client.answerCards(
++                chunk.map((j) => ({ cardId: j.cardId, ease: j.review.grade })),
++            );
++        } catch (e) {
++            report.problems.push(problem(`Could not send reviews to Anki: ${msg(e)}`));
++            break; // keep the rest queued
++        }
++        chunk.forEach((job, i) => {
++            if (results[i] === true) {
++                sent.push(job.review);
++                report.pushedReviews++;
++            } else {
++                report.problems.push(
++                    problem(`Anki did not accept a review for ${job.review.obsidianId}`, job.review.obsidianId),
++                );
++            }
++        });
++    }
++    return sent;
++}
++
++function problem(message: string, obsidianId?: string): SyncProblem {
++    return { kind: "review-sync-failed", message, obsidianId };
++}
++
++function msg(e: unknown): string {
++    return e instanceof Error ? e.message : String(e);
++}
+diff --git a/src/anki/review-sync-planner.ts b/src/anki/review-sync-planner.ts
+new file mode 100644
+index 0000000..539dc60
+--- /dev/null
++++ b/src/anki/review-sync-planner.ts
+@@ -0,0 +1,125 @@
++import { AnkiCardRef, AnkiGrade, AnkiReview } from "src/anki/anki-types";
++import { RawRevlogEntry } from "src/anki/anki-connect-client";
++import { PendingReview, ReviewSyncState } from "src/anki/review-sync-state";
++
++/** Anki revlog types that change scheduling: 0 learn, 1 review, 2 relearn. */
++const SCHEDULING_TYPES = new Set([0, 1, 2]);
++
++/**
++ * Keeps only real answers (ease 1-4 of learn/review/relearn rows). Cram/filtered rows (type 3)
++ * and manual reschedules (type 4, ease 0) are dropped. Result is sorted oldest first.
++ */
++export function parseRevlog(raw: Map<number, RawRevlogEntry[]>): Map<number, AnkiReview[]> {
++    const out = new Map<number, AnkiReview[]>();
++    for (const [cardId, entries] of raw) {
++        const reviews: AnkiReview[] = [];
++        for (const e of entries) {
++            if (!SCHEDULING_TYPES.has(e.type)) continue;
++            if (e.ease !== 1 && e.ease !== 2 && e.ease !== 3 && e.ease !== 4) continue;
++            reviews.push({ id: e.id, cardId, grade: e.ease as AnkiGrade });
++        }
++        reviews.sort((a, b) => a.id - b.id);
++        out.set(cardId, reviews);
++    }
++    return out;
++}
++
++/** Highest revlog id in the raw data, whatever its type (filtered rows count as handled). */
++export function maxRevlogId(raw: Map<number, RawRevlogEntry[]>): number {
++    let max = 0;
++    for (const entries of raw.values()) for (const e of entries) max = Math.max(max, e.id);
++    return max;
++}
++
++export interface PullItem {
++    obsidianId: string;
++    ord: number;
++    cardId: number;
++    reviews: AnkiReview[];
++}
++
++export interface PushItem {
++    obsidianId: string;
++    ord: number;
++    cardId: number;
++    /** Oldest first. */
++    reviews: PendingReview[];
++}
++
++export interface ReviewSyncPlan {
++    pull: PullItem[];
++    push: PushItem[];
++    /** Pending reviews whose card is not in Anki (yet). They stay queued. */
++    waiting: PendingReview[];
++    /** Pending reviews that can never be matched (unknown card mapping). They are discarded. */
++    discard: PendingReview[];
++    maxSeenId: number;
++}
++
++/**
++ * Maps a pending review's (obsidianId, cardIdx) to an Anki ordinal.
++ *   number    -> the ordinal
++ *   null      -> the card exists locally but cannot be mapped (e.g. explicitly numbered cloze)
++ *   undefined -> the card is not known locally (deleted or not scanned)
++ */
++export type OrdLookup = (obsidianId: string, cardIdx: number) => number | null | undefined;
++
++export function planReviewSync(
++    cards: AnkiCardRef[],
++    raw: Map<number, RawRevlogEntry[]>,
++    state: ReviewSyncState,
++    ordOf: OrdLookup,
++): ReviewSyncPlan {
++    const revlog = parseRevlog(raw);
++    const ignored = new Set(state.ignoredRevlogIds);
++    const plan: ReviewSyncPlan = {
++        pull: [],
++        push: [],
++        waiting: [],
++        discard: [],
++        maxSeenId: maxRevlogId(raw),
++    };
++
++    // ---- Anki -> Obsidian ----
++    for (const card of cards) {
++        const fresh = (revlog.get(card.cardId) ?? []).filter(
++            (r) => r.id > state.watermark && !ignored.has(r.id),
++        );
++        if (fresh.length > 0) {
++            plan.pull.push({
++                obsidianId: card.obsidianId,
++                ord: card.ord,
++                cardId: card.cardId,
++                reviews: fresh,
++            });
++        }
++    }
++
++    // ---- Obsidian -> Anki ----
++    const cardByKey = new Map<string, AnkiCardRef>();
++    for (const c of cards) cardByKey.set(`${c.obsidianId}#${c.ord}`, c);
++
++    const pushByCard = new Map<number, PushItem>();
++    const ordered = [...state.pending].sort((a, b) => a.at - b.at);
++    for (const p of ordered) {
++        const ord = ordOf(p.obsidianId, p.cardIdx);
++        if (ord === null) {
++            plan.discard.push(p);
++            continue;
++        }
++        const card = ord === undefined ? undefined : cardByKey.get(`${p.obsidianId}#${ord}`);
++        if (!card) {
++            plan.waiting.push(p);
++            continue;
++        }
++        let item = pushByCard.get(card.cardId);
++        if (!item) {
++            item = { obsidianId: card.obsidianId, ord: card.ord, cardId: card.cardId, reviews: [] };
++            pushByCard.set(card.cardId, item);
++            plan.push.push(item);
++        }
++        item.reviews.push(p);
++    }
++
++    return plan;
++}
+diff --git a/src/anki/review-sync-state.ts b/src/anki/review-sync-state.ts
+new file mode 100644
+index 0000000..ef679ff
+--- /dev/null
++++ b/src/anki/review-sync-state.ts
+@@ -0,0 +1,141 @@
++import { AnkiGrade } from "src/anki/anki-types";
++
++/**
++ * Persistent bookkeeping for review synchronisation.
++ *
++ *  - `pending`   reviews done in Obsidian that Anki has not seen yet
++ *  - `watermark` every Anki revlog id <= watermark has been handled (applied, ignored or skipped)
++ *  - `ignoredRevlogIds` Anki revlog rows above the watermark that must not be applied (again):
++ *                  rows WE created by pushing a review, and rows already applied to Obsidian while
++ *                  the watermark was held back by a failure. Only ids above the watermark are kept.
++ */
++
++export interface PendingReview {
++    obsidianId: string;
++    /** Index of the card inside the Obsidian question (0 for basic cards). */
++    cardIdx: number;
++    grade: AnkiGrade;
++    /** When the review happened, epoch ms. */
++    at: number;
++}
++
++export interface ReviewSyncState {
++    version: 1;
++    watermark: number;
++    ignoredRevlogIds: number[];
++    pending: PendingReview[];
++}
++
++/** Safety valve if Anki is never reachable: oldest reviews are dropped first. */
++export const MAX_PENDING_REVIEWS = 20000;
++
++export function emptyState(): ReviewSyncState {
++    return { version: 1, watermark: 0, ignoredRevlogIds: [], pending: [] };
++}
++
++/** Tolerant parser: anything unreadable yields a fresh state instead of throwing. */
++export function parseState(text: string | null): ReviewSyncState {
++    if (!text) return emptyState();
++    let raw: unknown;
++    try {
++        raw = JSON.parse(text);
++    } catch {
++        return emptyState();
++    }
++    if (typeof raw !== "object" || raw === null) return emptyState();
++    const o = raw as Record<string, unknown>;
++
++    const state = emptyState();
++    if (typeof o.watermark === "number" && Number.isFinite(o.watermark) && o.watermark >= 0) {
++        state.watermark = o.watermark;
++    }
++    if (Array.isArray(o.ignoredRevlogIds)) {
++        state.ignoredRevlogIds = o.ignoredRevlogIds.filter(
++            (x): x is number => typeof x === "number" && Number.isFinite(x),
++        );
++    }
++    if (Array.isArray(o.pending)) {
++        state.pending = o.pending.filter(isPendingReview);
++    }
++    return state;
++}
++
++function isPendingReview(x: unknown): x is PendingReview {
++    if (typeof x !== "object" || x === null) return false;
++    const r = x as Record<string, unknown>;
++    return (
++        typeof r.obsidianId === "string" &&
++        r.obsidianId.length > 0 &&
++        typeof r.cardIdx === "number" &&
++        Number.isInteger(r.cardIdx) &&
++        r.cardIdx >= 0 &&
++        typeof r.at === "number" &&
++        Number.isFinite(r.at) &&
++        (r.grade === 1 || r.grade === 2 || r.grade === 3 || r.grade === 4)
++    );
++}
++
++export function serializeState(state: ReviewSyncState): string {
++    return JSON.stringify(state);
++}
++
++export function withPendingAdded(state: ReviewSyncState, review: PendingReview): ReviewSyncState {
++    let pending = [...state.pending, review];
++    if (pending.length > MAX_PENDING_REVIEWS) {
++        pending = pending.slice(pending.length - MAX_PENDING_REVIEWS);
++    }
++    return { ...state, pending };
++}
++
++export interface StateIO {
++    read(): Promise<string | null>;
++    write(text: string): Promise<void>;
++}
++
++/**
++ * Loads once, keeps the state in memory and serialises all mutations, so a review recorded while
++ * a sync is running cannot be lost by a read-modify-write race.
++ */
++export class ReviewSyncStateStore {
++    private state: ReviewSyncState | null = null;
++    private queue: Promise<unknown> = Promise.resolve();
++
++    constructor(private readonly io: StateIO) {}
++
++    async load(): Promise<ReviewSyncState> {
++        return this.enqueue(async () => this.ensureLoaded());
++    }
++
++    async addPending(review: PendingReview): Promise<void> {
++        await this.enqueue(async () => {
++            const current = await this.ensureLoaded();
++            this.state = withPendingAdded(current, review);
++            await this.io.write(serializeState(this.state));
++        });
++    }
++
++    /**
++     * Atomically transforms the state. `fn` receives the CURRENT state (including reviews recorded
++     * while the sync was running) and must return the new one.
++     */
++    async update(fn: (current: ReviewSyncState) => ReviewSyncState): Promise<ReviewSyncState> {
++        return this.enqueue(async () => {
++            const current = await this.ensureLoaded();
++            this.state = fn(current);
++            await this.io.write(serializeState(this.state));
++            return this.state;
++        });
++    }
++
++    private async ensureLoaded(): Promise<ReviewSyncState> {
++        if (this.state === null) this.state = parseState(await this.io.read());
++        return this.state;
++    }
++
++    private enqueue<T>(task: () => Promise<T>): Promise<T> {
++        const run = this.queue.then(task, task);
++        // keep the chain alive even if a task fails
++        this.queue = run.catch((): void => undefined);
++        return run;
++    }
++}
+diff --git a/src/anki/sync-engine.ts b/src/anki/sync-engine.ts
+index 98729d9..ddddb00 100644
+--- a/src/anki/sync-engine.ts
++++ b/src/anki/sync-engine.ts
+@@ -9,6 +9,7 @@ import {
+     RemoteNote,
+     SyncProblem,
+ } from "src/anki/anki-types";
++import { ReviewSyncReport } from "src/anki/review-sync-engine";
+ import { planSync, SyncPlan } from "src/anki/sync-planner";
+ 
+ export const MIN_ANKI_CONNECT_VERSION = 6;
+@@ -31,6 +32,8 @@ export interface SyncReport {
+     mediaStored: number;
+     /** Problems found while planning plus failures that happened while executing. */
+     problems: SyncProblem[];
++    /** Present when review syncing is enabled. */
++    reviews?: ReviewSyncReport;
+ }
+ 
+ const ADD_CHUNK = 50;
+diff --git a/src/data/settings.ts b/src/data/settings.ts
+index 961c35a..17b8414 100644
+--- a/src/data/settings.ts
++++ b/src/data/settings.ts
+@@ -96,6 +96,7 @@ export interface SRSettings {
+     ankiStripRootTag: boolean;
+     ankiIncludeContext: boolean;
+     ankiDeleteOrphans: boolean;
++    ankiSyncReviews: boolean;
+ 
+     // logging
+     showSchedulingDebugMessages: boolean;
+@@ -196,6 +197,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
+     ankiStripRootTag: true,
+     ankiIncludeContext: true,
+     ankiDeleteOrphans: false,
++    ankiSyncReviews: false,
+ 
+     // logging
+     showSchedulingDebugMessages: false,
+diff --git a/src/scheduling/flashcard-review-sequencer.ts b/src/scheduling/flashcard-review-sequencer.ts
+index 21f07d1..432c978 100644
+--- a/src/scheduling/flashcard-review-sequencer.ts
++++ b/src/scheduling/flashcard-review-sequencer.ts
+@@ -1,5 +1,6 @@
+ import { Notice } from "obsidian";
+ 
++import { recordReviewForAnki } from "src/anki/review-hook";
+ import { TICKS_PER_DAY } from "src/data/constants";
+ import { DataStore } from "src/data/data-store/base/data-store";
+ import { Card } from "src/data/data-structures/card/card";
+@@ -295,6 +296,9 @@ export class FlashcardReviewSequencer implements IFlashcardReviewSequencer {
+             // Update the source file with the updated schedule
+             await DataStore.getInstance().writeSchedule(this.currentQuestion);
+ 
++            // Queue the grade for the next Anki sync (no-op unless review syncing is enabled)
++            recordReviewForAnki(this.currentQuestion, this.currentCard, response);
++
+             if (oldSchedule) {
+                 const now: number = globalDateProvider.now.valueOf();
+                 const nDays: number = Math.ceil((oldSchedule.dueDateAsUnix - now) / TICKS_PER_DAY);
+diff --git a/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx b/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
+index b67d1a3..71dbe1b 100644
+--- a/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
++++ b/src/ui/obsidian-ui-components/content-container/settings-page/data-page.tsx
+@@ -446,6 +446,14 @@ export class DataPage extends SettingsPage {
+                     (v) => (settings.ankiDeleteOrphans = v),
+                 ),
+             )
++            .addSetting(
++                toggleSetting(
++                    "Sync review history with Anki",
++                    "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",
++                    () => settings.ankiSyncReviews,
++                    (v) => (settings.ankiSyncReviews = v),
++                ),
++            )
+             .addSetting((setting: Setting) => {
+                 setting
+                     .setName("Actions")
+diff --git a/src/utils/dates.ts b/src/utils/dates.ts
+index 6ffe5a0..1c21e85 100644
+--- a/src/utils/dates.ts
++++ b/src/utils/dates.ts
+@@ -218,6 +218,21 @@ export let globalDateProvider: IDateProvider = new LiveDateProvider();
+ 
+ const originDate: string = "2023-09-06";
+ 
++/**
++ * Runs `fn` with `provider` as the global date provider, then restores the previous one.
++ * `fn` MUST be synchronous: an await inside would let unrelated code observe the override.
++ * Used to calculate a schedule "as of" a past moment (e.g. when replaying an Anki review).
++ */
++export function runWithDateProvider<T>(provider: IDateProvider, fn: () => T): T {
++    const previous = globalDateProvider;
++    globalDateProvider = provider;
++    try {
++        return fn();
++    } finally {
++        globalDateProvider = previous;
++    }
++}
++
+ export function setupStaticDateProvider(dateStr: string) {
+     globalDateProvider = StaticDateProvider.fromDateStr(dateStr);
+ }
+diff --git a/tests/unit/anki/cloze-converter.test.ts b/tests/unit/anki/cloze-converter.test.ts
+index 581f91b..0a38bfd 100644
+--- a/tests/unit/anki/cloze-converter.test.ts
++++ b/tests/unit/anki/cloze-converter.test.ts
+@@ -9,6 +9,7 @@ describe("convertToAnkiCloze", () => {
+             ok: true,
+             text: "The first {{c1::prime minister}} was {{c2::Julia Gillard}}",
+             clozeCount: 2,
++            explicitNumbers: false,
+         });
+     });
+ 
+@@ -18,6 +19,7 @@ describe("convertToAnkiCloze", () => {
+             ok: true,
+             text: "Brazilians speak {{c1::Portuguese::language}}",
+             clozeCount: 1,
++            explicitNumbers: false,
+         });
+     });
+ 
+@@ -27,6 +29,7 @@ describe("convertToAnkiCloze", () => {
+             ok: true,
+             text: "{{c1::a}} and {{c2::b}} and {{c1::c}}",
+             clozeCount: 2,
++            explicitNumbers: true,
+         });
+     });
+ 
+@@ -34,12 +37,13 @@ describe("convertToAnkiCloze", () => {
+         const pattern = "==answer==[^\\[hint\\]][\\[^123\\]]";
+         expect(
+             convertToAnkiCloze("Speak ==Portuguese==^[language][^1]", [pattern]),
+-        ).toEqual({ ok: true, text: "Speak {{c1::Portuguese::language}}", clozeCount: 1 });
++        ).toEqual({ ok: true, text: "Speak {{c1::Portuguese::language}}", clozeCount: 1, explicitNumbers: true });
+         // hint and number are both optional
+         expect(convertToAnkiCloze("Speak ==Portuguese==", [pattern])).toEqual({
+             ok: true,
+             text: "Speak {{c1::Portuguese}}",
+             clozeCount: 1,
++            explicitNumbers: false,
+         });
+     });
+ 
+@@ -51,12 +55,13 @@ describe("convertToAnkiCloze", () => {
+             ok: true,
+             text: "Brazilians speak {{c2::Portuguese::language}}",
+             clozeCount: 1,
++            explicitNumbers: true,
+         });
+     });
+ 
+     test("several patterns can be mixed in one text when numbering is consistent", () => {
+         const r = convertToAnkiCloze("==one== and **two**", ["==answer==", "**answer**"]);
+-        expect(r).toEqual({ ok: true, text: "{{c1::one}} and {{c2::two}}", clozeCount: 2 });
++        expect(r).toEqual({ ok: true, text: "{{c1::one}} and {{c2::two}}", clozeCount: 2, explicitNumbers: false });
+     });
+ 
+     test("no cloze found", () => {
+diff --git a/tests/unit/anki/fake-anki.ts b/tests/unit/anki/fake-anki.ts
+index 546ee05..120fb2f 100644
+--- a/tests/unit/anki/fake-anki.ts
++++ b/tests/unit/anki/fake-anki.ts
+@@ -6,9 +6,22 @@ interface FakeNote {
+     fields: Record<string, string>;
+     tags: string[];
+     cards: number[];
++    /** ordinal of each entry of `cards` */
++    ords: number[];
+     deck: string;
+ }
+ 
++export interface FakeRevlogEntry {
++    id: number;
++    usn: number;
++    ease: number;
++    ivl: number;
++    lastIvl: number;
++    factor: number;
++    time: number;
++    type: number;
++}
++
+ /** In-memory stand-in for AnkiConnect, implementing just the actions the plugin uses. */
+ export class FakeAnki {
+     notes = new Map<number, FakeNote>();
+@@ -19,7 +32,38 @@ export class FakeAnki {
+     version = 6;
+     failActions = new Set<string>();
+     refuseNotesWithText: string | null = null;
++    /** cardId -> revlog rows, like Anki's revlog table */
++    revlog = new Map<number, FakeRevlogEntry[]>();
++    /** Cards for which answerCards returns false. */
++    unanswerableCards = new Set<number>();
++    /** Current time of the fake collection; revlog ids are derived from it. */
++    clock = 1_700_000_000_000;
+     private nextId = 1000;
++    private lastRevId = 0;
++
++    /** Simulates the user answering a card inside Anki. Returns the revlog id. */
++    reviewInAnki(cardId: number, ease: number, type = 1): number {
++        this.clock += 1000;
++        return this.addRevlog(cardId, ease, type, this.clock);
++    }
++
++    private addRevlog(cardId: number, ease: number, type: number, at: number): number {
++        const id = Math.max(at, this.lastRevId + 1);
++        this.lastRevId = id;
++        const rows = this.revlog.get(cardId) ?? [];
++        rows.push({ id, usn: -1, ease, ivl: 1, lastIvl: 0, factor: 2500, time: 1000, type });
++        this.revlog.set(cardId, rows);
++        return id;
++    }
++
++    private cardLayout(modelName: string, fields: Record<string, string>): number[] {
++        if (modelName.includes("reversed")) return [0, 1];
++        if (modelName.endsWith("Cloze")) {
++            const nums = [...String(fields["Text"] ?? "").matchAll(/\{\{c(\d+)::/g)].map((m) => parseInt(m[1], 10) - 1);
++            return [...new Set(nums)].sort((a, b) => a - b);
++        }
++        return [0];
++    }
+ 
+     transport: HttpTransport = async (_url, body) => {
+         const req = JSON.parse(body);
+@@ -66,16 +110,17 @@ export class FakeAnki {
+             case "cardsInfo":
+                 return p.cards.map((cid: number) => {
+                     const n = [...this.notes.values()].find((x) => x.cards.includes(cid))!;
+-                    return { cardId: cid, deckName: n.deck };
++                    return { cardId: cid, deckName: n.deck, ord: n.ords[n.cards.indexOf(cid)], note: n.id };
+                 });
+             case "addNotes":
+                 return p.notes.map((n: any) => {
+                     if (this.refuseNotesWithText && JSON.stringify(n.fields).includes(this.refuseNotesWithText)) return null;
+                     if (!this.decks.has(n.deckName)) throw new Error(`deck was not found: ${n.deckName}`);
+                     const id = this.nextId++;
++                    const ords = this.cardLayout(n.modelName, n.fields);
+                     this.notes.set(id, {
+                         id, modelName: n.modelName, fields: { ...n.fields }, tags: [...n.tags],
+-                        cards: [id * 10, id * 10 + 1], deck: n.deckName,
++                        cards: ords.map((o) => id * 10 + o), ords, deck: n.deckName,
+                     });
+                     return id;
+                 });
+@@ -94,6 +139,19 @@ export class FakeAnki {
+             case "deleteNotes":
+                 p.notes.forEach((id: number) => this.notes.delete(id));
+                 return null;
++            case "getReviewsOfCards": {
++                const out: Record<string, FakeRevlogEntry[]> = {};
++                for (const cid of p.cards) out[String(cid)] = [...(this.revlog.get(cid) ?? [])];
++                return out;
++            }
++            case "answerCards":
++                return p.answers.map((a: { cardId: number; ease: number }) => {
++                    const exists = [...this.notes.values()].some((n) => n.cards.includes(a.cardId));
++                    if (!exists || this.unanswerableCards.has(a.cardId)) return false;
++                    this.clock += 1000;
++                    this.addRevlog(a.cardId, a.ease, 1, this.clock);
++                    return true;
++                });
+             case "storeMediaFile":
+                 this.media.set(p.filename, p.data);
+                 return p.filename;
+diff --git a/tests/unit/anki/review-freshness.test.ts b/tests/unit/anki/review-freshness.test.ts
+new file mode 100644
+index 0000000..1cfa6b5
+--- /dev/null
++++ b/tests/unit/anki/review-freshness.test.ts
+@@ -0,0 +1,12 @@
++import { isNewerThanLocal } from "src/anki/review-freshness";
++
++describe("isNewerThanLocal", () => {
++    test("a never-reviewed card accepts everything", () => {
++        expect(isNewerThanLocal(5, null)).toBe(true);
++    });
++    test("only strictly newer reviews are applied", () => {
++        expect(isNewerThanLocal(11, 10)).toBe(true);
++        expect(isNewerThanLocal(10, 10)).toBe(false);
++        expect(isNewerThanLocal(9, 10)).toBe(false);
++    });
++});
+diff --git a/tests/unit/anki/review-recorder.test.ts b/tests/unit/anki/review-recorder.test.ts
+new file mode 100644
+index 0000000..8cc0745
+--- /dev/null
++++ b/tests/unit/anki/review-recorder.test.ts
+@@ -0,0 +1,72 @@
++import { AnkiReviewRecorder } from "src/anki/review-recorder";
++import { parseState, ReviewSyncStateStore, StateIO } from "src/anki/review-sync-state";
++
++class MemoryIO implements StateIO {
++    text: string | null = null;
++    fail = false;
++    async read() { return this.text; }
++    async write(t: string) { if (this.fail) throw new Error("boom"); this.text = t; }
++}
++
++const event = (over: Record<string, unknown> = {}) => ({
++    notePath: "a.md", blockId: "^sr-id-abcd1234", cardIdx: 1, grade: 3 as const, at: 500, ...over,
++});
++
++describe("AnkiReviewRecorder", () => {
++    test("is a no-op until installed and enabled", async () => {
++        AnkiReviewRecorder.uninstall();
++        expect(AnkiReviewRecorder.isActive()).toBe(false);
++        await AnkiReviewRecorder.record(event()); // must not throw
++
++        const io = new MemoryIO();
++        let enabled = false;
++        AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => enabled);
++        expect(AnkiReviewRecorder.isActive()).toBe(false);
++        await AnkiReviewRecorder.record(event());
++        expect(io.text).toBeNull();
++
++        enabled = true;
++        expect(AnkiReviewRecorder.isActive()).toBe(true);
++        AnkiReviewRecorder.uninstall();
++    });
++
++    test("records graded reviews of cards that have an id", async () => {
++        const io = new MemoryIO();
++        AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => true);
++        await AnkiReviewRecorder.record(event());
++        expect(parseState(io.text).pending).toEqual([{ obsidianId: "sr-id-abcd1234", cardIdx: 1, grade: 3, at: 500 }]);
++        AnkiReviewRecorder.uninstall();
++    });
++
++    test("ignores resets and cards without an id", async () => {
++        const io = new MemoryIO();
++        AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => true);
++        await AnkiReviewRecorder.record(event({ grade: null }));
++        await AnkiReviewRecorder.record(event({ blockId: null }));
++        expect(io.text).toBeNull();
++        AnkiReviewRecorder.uninstall();
++    });
++
++    test("foreign block ids get a path-namespaced id", async () => {
++        const io = new MemoryIO();
++        AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => true);
++        await AnkiReviewRecorder.record(event({ blockId: "^intro" }));
++        expect(parseState(io.text).pending[0].obsidianId).toMatch(/^ext-[a-z0-9]+-intro$/);
++        AnkiReviewRecorder.uninstall();
++    });
++
++    test("storage failures never escape into the review flow", async () => {
++        const io = new MemoryIO();
++        io.fail = true;
++        AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => true);
++        const original = console.error;
++        console.error = () => undefined;
++        try {
++            await AnkiReviewRecorder.record(event());
++        } finally {
++            console.error = original;
++            AnkiReviewRecorder.uninstall();
++        }
++        expect(true).toBe(true);
++    });
++});
+diff --git a/tests/unit/anki/review-sync-engine.test.ts b/tests/unit/anki/review-sync-engine.test.ts
+new file mode 100644
+index 0000000..3734356
+--- /dev/null
++++ b/tests/unit/anki/review-sync-engine.test.ts
+@@ -0,0 +1,289 @@
++import { AnkiConnectClient } from "src/anki/anki-connect-client";
++import { modelNamesFor } from "src/anki/anki-models";
++import { AnkiNoteDraft } from "src/anki/anki-types";
++import {
++    buildCardRefs,
++    cardIdxForOrd,
++    makeOrdLookup,
++    runReviewSync,
++} from "src/anki/review-sync-engine";
++import { PullItem } from "src/anki/review-sync-planner";
++import { parseState, ReviewSyncStateStore, StateIO } from "src/anki/review-sync-state";
++import { fetchRemoteNotes, runSync } from "src/anki/sync-engine";
++import { FakeAnki } from "./fake-anki";
++
++const MODELS = modelNamesFor("Obsidian");
++
++const draft = (id: string, kind: AnkiNoteDraft["kind"] = "basic", over: Partial<AnkiNoteDraft> = {}): AnkiNoteDraft => ({
++    obsidianId: id, kind, deckName: "Obsidian::d",
++    fields: kind === "cloze" ? { Text: "{{c1::a}} {{c2::b}}", "Back Extra": "", Source: "" } : { Front: `f-${id}`, Back: "b", Source: "" },
++    tags: [], media: [], syncHash: `h-${id}`, sourcePath: "n.md", lineNo: 0,
++    cardOrds: kind === "reversed" ? [0, 1] : kind === "cloze" ? [0, 1] : [0],
++    ...over,
++});
++
++class MemoryIO implements StateIO {
++    text: string | null = null;
++    async read() { return this.text; }
++    async write(t: string) { this.text = t; }
++}
++
++async function setup(drafts: AnkiNoteDraft[]) {
++    const fake = new FakeAnki();
++    const client = new AnkiConnectClient(fake.transport);
++    await runSync(client, drafts, { modelPrefix: "Obsidian", deleteOrphans: false, dryRun: false }, async () => null);
++    const io = new MemoryIO();
++    const store = new ReviewSyncStateStore(io);
++    const applied: PullItem[] = [];
++    const run = async (opts: { dryRun?: boolean; apply?: (i: PullItem) => Promise<void> } = {}) => {
++        const remote = await fetchRemoteNotes(client, MODELS);
++        const cards = await buildCardRefs(client, remote, MODELS);
++        return runReviewSync(client, cards, makeOrdLookup(drafts), store, opts.apply ?? (async (i) => { applied.push(i); }), { dryRun: opts.dryRun ?? false });
++    };
++    const cardOf = (obsidianId: string, ord = 0) => {
++        const note = [...fake.notes.values()].find((n) => n.fields["ObsidianID"] === obsidianId)!;
++        return note.cards[note.ords.indexOf(ord)];
++    };
++    return { fake, client, store, io, applied, run, cardOf };
++}
++
++describe("runReviewSync", () => {
++    test("Anki reviews are pulled once and the watermark moves on", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a")]);
++        const rid = fake.reviewInAnki(cardOf("a"), 3);
++
++        const first = await run();
++        expect(first.pulledReviews).toBe(1);
++        expect(applied).toHaveLength(1);
++        expect(applied[0].obsidianId).toBe("a");
++        expect(applied[0].ord).toBe(0);
++        expect(applied[0].reviews.map((r) => [r.id, r.grade])).toEqual([[rid, 3]]);
++        expect((await store.load()).watermark).toBe(rid);
++
++        const second = await run();
++        expect(second.pulledReviews).toBe(0);
++        expect(applied).toHaveLength(1);
++    });
++
++    test("an Obsidian review is sent to Anki and removed from the queue", async () => {
++        const { fake, store, run, cardOf } = await setup([draft("a")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 4, at: 111 });
++
++        const report = await run();
++        expect(report.pushedReviews).toBe(1);
++        const log = fake.revlog.get(cardOf("a"))!;
++        expect(log).toHaveLength(1);
++        expect(log[0].ease).toBe(4);
++        expect((await store.load()).pending).toEqual([]);
++    });
++
++    test("LOOP PREVENTION: a review we pushed is never pulled back", async () => {
++        const { store, applied, run } = await setup([draft("a")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++
++        await run();
++        const again = await run();
++        const third = await run();
++        expect(applied).toHaveLength(0);
++        expect(again.pulledReviews + third.pulledReviews).toBe(0);
++        expect(again.pushedReviews + third.pushedReviews).toBe(0);
++    });
++
++    test("a genuine Anki review next to our own pushed one is still pulled", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a"), draft("b")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        const theirs = fake.reviewInAnki(cardOf("b"), 2);
++
++        const report = await run();
++        expect(report.pushedReviews).toBe(1);
++        expect(report.pulledReviews).toBe(1);
++        expect(applied.map((p) => p.obsidianId)).toEqual(["b"]);
++
++        await run();
++        expect(applied).toHaveLength(1);
++        expect((await store.load()).watermark >= theirs).toBe(true);
++    });
++
++    test("a new Anki review on a card we pushed to is pulled, ours is not", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        await run();
++        fake.reviewInAnki(cardOf("a"), 1);
++
++        const report = await run();
++        expect(report.pulledReviews).toBe(1);
++        expect(applied[0].reviews[0].grade).toBe(1);
++    });
++
++    test("pushes keep chronological order per card", async () => {
++        const { fake, store, run, cardOf } = await setup([draft("a")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 4, at: 300 });
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 1, at: 100 });
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 200 });
++        await run();
++        expect(fake.revlog.get(cardOf("a"))!.map((r) => r.ease)).toEqual([1, 3, 4]);
++    });
++
++    test("dry run reports counts and changes nothing", async () => {
++        const { fake, store, io, applied, run, cardOf } = await setup([draft("a")]);
++        fake.reviewInAnki(cardOf("a"), 3);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        const before = io.text;
++        const answersBefore = fake.calls.filter((c) => c === "answerCards").length;
++
++        const report = await run({ dryRun: true });
++        expect(report.dryRun).toBe(true);
++        expect(report.pulledReviews).toBe(1);
++        expect(report.pushedReviews).toBe(1);
++        expect(applied).toHaveLength(0);
++        expect(fake.calls.filter((c) => c === "answerCards").length).toBe(answersBefore);
++        expect(io.text).toBe(before);
++        expect((await store.load()).pending).toHaveLength(1);
++    });
++
++    test("a failing apply is retried next time and never skipped", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a"), draft("b")]);
++        const failing = fake.reviewInAnki(cardOf("a"), 3);
++        const fine = fake.reviewInAnki(cardOf("b"), 3);
++
++        const first = await run({ apply: async (i) => { if (i.obsidianId === "a") throw new Error("file locked"); applied.push(i); } });
++        expect(first.problems).toHaveLength(1);
++        expect(first.problems[0].message).toContain("file locked");
++        expect(first.pulledReviews).toBe(1);
++        expect((await store.load()).watermark < failing).toBe(true);
++
++        const second = await run();
++        // "b" was already applied in the first run and must NOT be applied a second time
++        expect(applied.map((p) => p.obsidianId)).toEqual(["b", "a"]);
++        expect(second.pulledCards).toBe(1);
++        expect((await store.load()).watermark >= fine).toBe(true);
++        expect((await store.load()).ignoredRevlogIds).toEqual([]);
++    });
++
++    test("LOOP PREVENTION also holds while a failure keeps the watermark back", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a"), draft("b")]);
++        fake.reviewInAnki(cardOf("a"), 3); // will fail to apply -> holds the watermark back
++        await store.addPending({ obsidianId: "b", cardIdx: 0, grade: 4, at: 1 }); // pushed in the same run
++
++        const first = await run({ apply: async () => { throw new Error("file locked"); } });
++        expect(first.pushedReviews).toBe(1);
++        expect((await store.load()).ignoredRevlogIds).toHaveLength(1);
++
++        const second = await run();
++        // only Anki's own review of "a" comes through; the one we pushed to "b" does not come back
++        expect(applied.map((p) => p.obsidianId)).toEqual(["a"]);
++        expect(second.pulledReviews).toBe(1);
++    });
++
++    test("reviews Anki refuses stay queued and are reported", async () => {
++        const { fake, store, run, cardOf } = await setup([draft("a")]);
++        fake.unanswerableCards.add(cardOf("a"));
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        const report = await run();
++        expect(report.pushedReviews).toBe(0);
++        expect(report.problems).toHaveLength(1);
++        expect((await store.load()).pending).toHaveLength(1);
++    });
++
++    test("when answerCards itself fails everything stays queued", async () => {
++        const { fake, store, run } = await setup([draft("a")]);
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        fake.failActions.add("answerCards");
++        const report = await run();
++        expect(report.pushedReviews).toBe(0);
++        expect(report.problems[0].message).toContain("Could not send");
++        expect((await store.load()).pending).toHaveLength(1);
++    });
++
++    test("waiting and discarded reviews", async () => {
++        const { store, run } = await setup([draft("a"), draft("c", "cloze", { cardOrds: null })]);
++        await store.addPending({ obsidianId: "unknown", cardIdx: 0, grade: 3, at: 1 });
++        await store.addPending({ obsidianId: "c", cardIdx: 0, grade: 3, at: 2 });
++        const report = await run();
++        expect(report.waiting).toBe(1);
++        expect(report.discarded).toBe(1);
++        const pending = (await store.load()).pending;
++        expect(pending.map((p) => p.obsidianId)).toEqual(["unknown"]);
++    });
++
++    test("filtered/manual revlog rows are ignored but the watermark passes them", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("a")]);
++        const manual = fake.reviewInAnki(cardOf("a"), 0, 4);
++        const cram = fake.reviewInAnki(cardOf("a"), 3, 3);
++        const report = await run();
++        expect(report.pulledReviews).toBe(0);
++        expect(applied).toHaveLength(0);
++        expect((await store.load()).watermark).toBe(Math.max(manual, cram));
++    });
++
++    test("reversed notes map each side to its own Anki card", async () => {
++        const { fake, store, applied, run, cardOf } = await setup([draft("r", "reversed")]);
++        expect(cardOf("r", 0) === cardOf("r", 1)).toBe(false);
++        fake.reviewInAnki(cardOf("r", 1), 3);
++        await run();
++        expect(applied[0].ord).toBe(1);
++
++        await store.addPending({ obsidianId: "r", cardIdx: 1, grade: 2, at: 5 });
++        await run();
++        expect(fake.revlog.get(cardOf("r", 1))!.some((e) => e.ease === 2)).toBe(true);
++        expect((fake.revlog.get(cardOf("r", 0)) ?? []).length).toBe(0);
++    });
++
++    test("cloze notes use the ordinal reported by Anki", async () => {
++        const { fake, applied, run, cardOf } = await setup([draft("z", "cloze")]);
++        fake.reviewInAnki(cardOf("z", 1), 4);
++        await run();
++        expect(applied[0].ord).toBe(1);
++    });
++
++    test("failing to read back pushed reviews is reported loudly", async () => {
++        const fake = new FakeAnki();
++        const base = new AnkiConnectClient(fake.transport);
++        await runSync(base, [draft("a")], { modelPrefix: "Obsidian", deleteOrphans: false, dryRun: false }, async () => null);
++        let revlogCalls = 0;
++        const client = new AnkiConnectClient(async (u, b) => {
++            if (JSON.parse(b).action === "getReviewsOfCards" && ++revlogCalls === 2) throw new Error("anki closed");
++            return fake.transport(u, b);
++        });
++        const store = new ReviewSyncStateStore(new MemoryIO());
++        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
++        const remote = await fetchRemoteNotes(client, MODELS);
++        const cards = await buildCardRefs(client, remote, MODELS);
++        const report = await runReviewSync(client, cards, makeOrdLookup([draft("a")]), store, async () => undefined, { dryRun: false });
++        expect(report.pushedReviews).toBe(1);
++        expect(report.problems.some((p) => p.message.includes("read back"))).toBe(true);
++    });
++
++    test("with nothing in Anki nothing happens", async () => {
++        const { run, io } = await setup([]);
++        const report = await run();
++        expect(report).toEqual({ dryRun: false, pulledReviews: 0, pulledCards: 0, pushedReviews: 0, waiting: 0, discarded: 0, problems: [] });
++        expect(parseState(io.text).watermark).toBe(0);
++    });
++});
++
++describe("helpers", () => {
++    test("makeOrdLookup", () => {
++        const lookup = makeOrdLookup([draft("a", "reversed"), draft("n", "basic", { cardOrds: null }), draft("x", "basic", { obsidianId: null })]);
++        expect(lookup("a", 1)).toBe(1);
++        expect(lookup("a", 5)).toBeNull();
++        expect(lookup("n", 0)).toBeNull();
++        expect(lookup("missing", 0)).toBeUndefined();
++    });
++
++    test("cardIdxForOrd", () => {
++        expect(cardIdxForOrd(draft("a", "reversed"), 1)).toBe(1);
++        expect(cardIdxForOrd(draft("a"), 3)).toBe(-1);
++        expect(cardIdxForOrd(draft("a", "basic", { cardOrds: null }), 0)).toBe(-1);
++    });
++
++    test("buildCardRefs skips notes without an ObsidianID or cards", async () => {
++        const fake = new FakeAnki();
++        const client = new AnkiConnectClient(fake.transport);
++        const refs = await buildCardRefs(client, [
++            { noteId: 1, modelName: MODELS.basic, fields: {}, tags: [], cardIds: [10], deckName: null },
++            { noteId: 2, modelName: MODELS.basic, fields: { ObsidianID: "e" }, tags: [], cardIds: [], deckName: null },
++        ], MODELS);
++        expect(refs).toEqual([]);
++    });
++});
+diff --git a/tests/unit/anki/review-sync-planner.test.ts b/tests/unit/anki/review-sync-planner.test.ts
+new file mode 100644
+index 0000000..9d0b5fb
+--- /dev/null
++++ b/tests/unit/anki/review-sync-planner.test.ts
+@@ -0,0 +1,76 @@
++import { RawRevlogEntry } from "src/anki/anki-connect-client";
++import { AnkiCardRef } from "src/anki/anki-types";
++import { maxRevlogId, parseRevlog, planReviewSync } from "src/anki/review-sync-planner";
++import { emptyState, PendingReview } from "src/anki/review-sync-state";
++
++const row = (id: number, ease: number, type = 1): RawRevlogEntry => ({ id, ease, type });
++const cards: AnkiCardRef[] = [
++    { cardId: 1, obsidianId: "a", ord: 0 },
++    { cardId: 2, obsidianId: "b", ord: 0 },
++    { cardId: 3, obsidianId: "b", ord: 1 },
++];
++const pend = (over: Partial<PendingReview> = {}): PendingReview => ({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1, ...over });
++const identity = () => 0;
++
++describe("parseRevlog", () => {
++    test("keeps real answers only, oldest first", () => {
++        const parsed = parseRevlog(new Map([[1, [row(30, 3), row(10, 1, 0), row(20, 0, 4), row(25, 2, 3), row(15, 4, 2), row(40, 5)]]]));
++        expect(parsed.get(1)!.map((r) => [r.id, r.grade])).toEqual([[10, 1], [15, 4], [30, 3]]);
++    });
++    test("maxRevlogId counts every row, even filtered ones", () => {
++        expect(maxRevlogId(new Map([[1, [row(10, 3), row(99, 0, 4)]], [2, [row(50, 3)]]]))).toBe(99);
++        expect(maxRevlogId(new Map())).toBe(0);
++    });
++});
++
++describe("planReviewSync: Anki -> Obsidian", () => {
++    test("everything after the watermark is pulled", () => {
++        const raw = new Map([[1, [row(10, 3), row(20, 2)]], [2, [row(30, 4)]]]);
++        const plan = planReviewSync(cards, raw, { ...emptyState(), watermark: 10 }, identity);
++        expect(plan.pull.map((p) => [p.cardId, p.reviews.map((r) => r.id)])).toEqual([[1, [20]], [2, [30]]]);
++        expect(plan.maxSeenId).toBe(30);
++    });
++
++    test("ids we created ourselves are never pulled", () => {
++        const raw = new Map([[1, [row(20, 3), row(21, 3)]]]);
++        const plan = planReviewSync(cards, raw, { ...emptyState(), ignoredRevlogIds: [20] }, identity);
++        expect(plan.pull[0].reviews.map((r) => r.id)).toEqual([21]);
++    });
++
++    test("cards without new reviews produce no item", () => {
++        expect(planReviewSync(cards, new Map([[1, [row(5, 3)]]]), { ...emptyState(), watermark: 5 }, identity).pull).toEqual([]);
++    });
++
++    test("ord is carried over for multi-card notes", () => {
++        const plan = planReviewSync(cards, new Map([[3, [row(9, 3)]]]), emptyState(), identity);
++        expect(plan.pull[0]).toEqual({ obsidianId: "b", ord: 1, cardId: 3, reviews: [{ id: 9, cardId: 3, grade: 3 }] });
++    });
++});
++
++describe("planReviewSync: Obsidian -> Anki", () => {
++    const state = (pending: PendingReview[]) => ({ ...emptyState(), pending });
++
++    test("pending reviews are grouped per card, oldest first", () => {
++        const plan = planReviewSync(cards, new Map(), state([pend({ at: 5, grade: 4 }), pend({ at: 2, grade: 1 }), pend({ obsidianId: "b", at: 3 })]), identity);
++        expect(plan.push).toHaveLength(2);
++        expect(plan.push[0].cardId).toBe(1);
++        expect(plan.push[0].reviews.map((r) => r.grade)).toEqual([1, 4]);
++    });
++
++    test("card index is translated through the ord lookup", () => {
++        const plan = planReviewSync(cards, new Map(), state([pend({ obsidianId: "b", cardIdx: 1 })]), (_id, idx) => idx);
++        expect(plan.push[0].cardId).toBe(3);
++    });
++
++    test("not in Anki yet -> waiting; unknown locally -> waiting; unmappable -> discard", () => {
++        const plan = planReviewSync(
++            cards,
++            new Map(),
++            state([pend({ obsidianId: "new" }), pend({ obsidianId: "gone" }), pend({ obsidianId: "x-cloze" })]),
++            (id) => (id === "gone" ? undefined : id === "x-cloze" ? null : 0),
++        );
++        expect(plan.waiting.map((p) => p.obsidianId)).toEqual(["new", "gone"]);
++        expect(plan.discard.map((p) => p.obsidianId)).toEqual(["x-cloze"]);
++        expect(plan.push).toEqual([]);
++    });
++});
+diff --git a/tests/unit/anki/review-sync-state.test.ts b/tests/unit/anki/review-sync-state.test.ts
+new file mode 100644
+index 0000000..bc34db5
+--- /dev/null
++++ b/tests/unit/anki/review-sync-state.test.ts
+@@ -0,0 +1,113 @@
++import {
++    emptyState,
++    MAX_PENDING_REVIEWS,
++    parseState,
++    PendingReview,
++    ReviewSyncStateStore,
++    serializeState,
++    StateIO,
++    withPendingAdded,
++} from "src/anki/review-sync-state";
++
++const review = (over: Partial<PendingReview> = {}): PendingReview => ({
++    obsidianId: "sr-id-a", cardIdx: 0, grade: 3, at: 1000, ...over,
++});
++
++class MemoryIO implements StateIO {
++    text: string | null = null;
++    writes = 0;
++    failNextWrite = false;
++    async read() { return this.text; }
++    async write(t: string) {
++        if (this.failNextWrite) { this.failNextWrite = false; throw new Error("disk full"); }
++        this.text = t; this.writes++;
++    }
++}
++
++describe("parseState", () => {
++    test("null, garbage and wrong shapes give a fresh state", () => {
++        expect(parseState(null)).toEqual(emptyState());
++        expect(parseState("")).toEqual(emptyState());
++        expect(parseState("{nope")).toEqual(emptyState());
++        expect(parseState("42")).toEqual(emptyState());
++        expect(parseState("null")).toEqual(emptyState());
++    });
++
++    test("roundtrip", () => {
++        const s = { ...emptyState(), watermark: 5, ignoredRevlogIds: [7, 9], pending: [review()] };
++        expect(parseState(serializeState(s))).toEqual(s);
++    });
++
++    test("invalid fields are dropped individually", () => {
++        const parsed = parseState(JSON.stringify({
++            watermark: -3,
++            ignoredRevlogIds: [1, "x", null, 2],
++            pending: [
++                review(),
++                { obsidianId: "", cardIdx: 0, grade: 3, at: 1 },
++                { obsidianId: "a", cardIdx: -1, grade: 3, at: 1 },
++                { obsidianId: "a", cardIdx: 1.5, grade: 3, at: 1 },
++                { obsidianId: "a", cardIdx: 0, grade: 5, at: 1 },
++                { obsidianId: "a", cardIdx: 0, grade: 3, at: "now" },
++                null,
++                "x",
++            ],
++        }));
++        expect(parsed.watermark).toBe(0);
++        expect(parsed.ignoredRevlogIds).toEqual([1, 2]);
++        expect(parsed.pending).toEqual([review()]);
++    });
++});
++
++describe("withPendingAdded", () => {
++    test("appends and caps, dropping the oldest", () => {
++        let s = emptyState();
++        s = withPendingAdded(s, review({ at: 1 }));
++        expect(s.pending).toHaveLength(1);
++        const full = { ...emptyState(), pending: Array.from({ length: MAX_PENDING_REVIEWS }, (_, i) => review({ at: i })) };
++        const next = withPendingAdded(full, review({ at: -1 }));
++        expect(next.pending).toHaveLength(MAX_PENDING_REVIEWS);
++        expect(next.pending[next.pending.length - 1].at).toBe(-1);
++        expect(next.pending[0].at).toBe(1);
++    });
++});
++
++describe("ReviewSyncStateStore", () => {
++    test("loads lazily and only once", async () => {
++        const io = new MemoryIO();
++        io.text = serializeState({ ...emptyState(), watermark: 42 });
++        const store = new ReviewSyncStateStore(io);
++        expect((await store.load()).watermark).toBe(42);
++        io.text = serializeState({ ...emptyState(), watermark: 1 });
++        expect((await store.load()).watermark).toBe(42);
++    });
++
++    test("concurrent addPending calls are all kept", async () => {
++        const io = new MemoryIO();
++        const store = new ReviewSyncStateStore(io);
++        await Promise.all([1, 2, 3, 4, 5].map((i) => store.addPending(review({ at: i }))));
++        expect(parseState(io.text).pending.map((p) => p.at)).toEqual([1, 2, 3, 4, 5]);
++    });
++
++    test("update sees reviews recorded in the meantime", async () => {
++        const io = new MemoryIO();
++        const store = new ReviewSyncStateStore(io);
++        await store.addPending(review({ at: 1 }));
++        const snapshot = await store.load();
++        await store.addPending(review({ at: 2 })); // recorded while "a sync is running"
++        await store.update((cur) => ({ ...cur, pending: cur.pending.filter((p) => p.at !== 1), watermark: 9 }));
++        const saved = parseState(io.text);
++        expect(snapshot.pending.length >= 1).toBe(true);
++        expect(saved.pending.map((p) => p.at)).toEqual([2]);
++        expect(saved.watermark).toBe(9);
++    });
++
++    test("a failed write does not poison the queue", async () => {
++        const io = new MemoryIO();
++        const store = new ReviewSyncStateStore(io);
++        io.failNextWrite = true;
++        await expect(store.addPending(review({ at: 1 }))).rejects.toThrow("disk full");
++        await store.addPending(review({ at: 2 }));
++        expect(io.writes).toBe(1);
++    });
++});
