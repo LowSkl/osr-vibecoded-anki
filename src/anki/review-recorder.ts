@@ -43,7 +43,7 @@ export class AnkiReviewRecorder {
             const obsidianId = resolveQuestionId(event.notePath, event.blockId);
             // Cards without an id have never been synced to Anki, so there is nothing to match.
             if (obsidianId === null) return;
-            await this.store!.addPending({
+            await this.store.addPending({
                 obsidianId,
                 cardIdx: event.cardIdx,
                 grade: event.grade,

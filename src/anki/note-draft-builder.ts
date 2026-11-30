@@ -3,6 +3,7 @@ import { AnkiMediaRef, AnkiNoteDraft, AnkiNoteKind, FIELD_SOURCE } from "src/ank
 import { convertToAnkiCloze } from "src/anki/cloze-converter";
 import { escapeHtml, markdownToAnkiHtml } from "src/anki/markdown-to-anki-html";
 import { hashToString } from "src/anki/obsidian-id";
+import { msg } from "src/lang/messages/translate";
 
 /** Plain data describing one Obsidian question; the Obsidian-coupled adapter fills it in. */
 export interface QuestionInput {
@@ -69,7 +70,7 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
         const front = (input.front ?? "").trim();
         const back = (input.back ?? "").trim();
         if (front === "" || back === "") {
-            return { ok: false, reason: "empty-card", detail: "front or back is empty" };
+            return { ok: false, reason: "empty-card", detail: msg("ANKI_CLOZE_EMPTY_SIDE") };
         }
         fields["Front"] = convert(front);
         fields["Back"] = convert(back);
@@ -85,7 +86,11 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
         draft: {
             obsidianId: input.obsidianId,
             kind: input.type,
-            deckName: deckNameFromTopicPath(input.topicPath, options.rootDeck, options.stripRootTags),
+            deckName: deckNameFromTopicPath(
+                input.topicPath,
+                options.rootDeck,
+                options.stripRootTags,
+            ),
             fields,
             tags: buildTags(input.noteBasename, options.tagPrefix),
             media: dedupeMedia(media),
@@ -100,13 +105,13 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
 function describeClozeFailure(reason: string): string {
     switch (reason) {
         case "no-cloze":
-            return "no cloze deletion found";
+            return msg("ANKI_CLOZE_NONE");
         case "unsupported-overlap":
-            return "generalised overlapping clozes (a/h/s) have no Anki equivalent";
+            return msg("ANKI_CLOZE_OVERLAP");
         case "mixed-numbering":
-            return "numbered and un-numbered clozes are mixed in one card";
+            return msg("ANKI_CLOZE_MIXED");
         default:
-            return "cloze numbers must be 1 or greater";
+            return msg("ANKI_CLOZE_BADNUM");
     }
 }
 

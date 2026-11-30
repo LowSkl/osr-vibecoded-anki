@@ -59,7 +59,9 @@ export class FakeAnki {
     private cardLayout(modelName: string, fields: Record<string, string>): number[] {
         if (modelName.includes("reversed")) return [0, 1];
         if (modelName.endsWith("Cloze")) {
-            const nums = [...String(fields["Text"] ?? "").matchAll(/\{\{c(\d+)::/g)].map((m) => parseInt(m[1], 10) - 1);
+            const nums = [...String(fields["Text"] ?? "").matchAll(/\{\{c(\d+)::/g)].map(
+                (m) => parseInt(m[1], 10) - 1,
+            );
             return [...new Set(nums)].sort((a, b) => a - b);
         }
         return [0];
@@ -69,13 +71,19 @@ export class FakeAnki {
         const req = JSON.parse(body);
         this.calls.push(req.action);
         if (this.failActions.has(req.action)) {
-            return { status: 200, text: JSON.stringify({ result: null, error: `forced failure of ${req.action}` }) };
+            return {
+                status: 200,
+                text: JSON.stringify({ result: null, error: `forced failure of ${req.action}` }),
+            };
         }
         try {
             const result = this.handle(req.action, req.params ?? {});
             return { status: 200, text: JSON.stringify({ result, error: null }) };
         } catch (e) {
-            return { status: 200, text: JSON.stringify({ result: null, error: (e as Error).message }) };
+            return {
+                status: 200,
+                text: JSON.stringify({ result: null, error: (e as Error).message }),
+            };
         }
     };
 
@@ -97,30 +105,55 @@ export class FakeAnki {
                 return {};
             case "findNotes": {
                 const names = [...String(p.query).matchAll(/"note:([^"]+)"/g)].map((m) => m[1]);
-                return [...this.notes.values()].filter((n) => names.includes(n.modelName)).map((n) => n.id);
+                return [...this.notes.values()]
+                    .filter((n) => names.includes(n.modelName))
+                    .map((n) => n.id);
             }
             case "notesInfo":
                 return p.notes.map((id: number) => {
                     const n = this.notes.get(id);
                     if (!n) return {};
                     const fields: any = {};
-                    Object.entries(n.fields).forEach(([k, v], order) => (fields[k] = { value: v, order }));
-                    return { noteId: n.id, modelName: n.modelName, tags: n.tags, fields, cards: n.cards };
+                    Object.entries(n.fields).forEach(
+                        ([k, v], order) => (fields[k] = { value: v, order }),
+                    );
+                    return {
+                        noteId: n.id,
+                        modelName: n.modelName,
+                        tags: n.tags,
+                        fields,
+                        cards: n.cards,
+                    };
                 });
             case "cardsInfo":
                 return p.cards.map((cid: number) => {
-                    const n = [...this.notes.values()].find((x) => x.cards.includes(cid))!;
-                    return { cardId: cid, deckName: n.deck, ord: n.ords[n.cards.indexOf(cid)], note: n.id };
+                    const n = [...this.notes.values()].find((x) => x.cards.includes(cid));
+                    return {
+                        cardId: cid,
+                        deckName: n.deck,
+                        ord: n.ords[n.cards.indexOf(cid)],
+                        note: n.id,
+                    };
                 });
             case "addNotes":
                 return p.notes.map((n: any) => {
-                    if (this.refuseNotesWithText && JSON.stringify(n.fields).includes(this.refuseNotesWithText)) return null;
-                    if (!this.decks.has(n.deckName)) throw new Error(`deck was not found: ${n.deckName}`);
+                    if (
+                        this.refuseNotesWithText &&
+                        JSON.stringify(n.fields).includes(this.refuseNotesWithText)
+                    )
+                        return null;
+                    if (!this.decks.has(n.deckName))
+                        throw new Error(`deck was not found: ${n.deckName}`);
                     const id = this.nextId++;
                     const ords = this.cardLayout(n.modelName, n.fields);
                     this.notes.set(id, {
-                        id, modelName: n.modelName, fields: { ...n.fields }, tags: [...n.tags],
-                        cards: ords.map((o) => id * 10 + o), ords, deck: n.deckName,
+                        id,
+                        modelName: n.modelName,
+                        fields: { ...n.fields },
+                        tags: [...n.tags],
+                        cards: ords.map((o) => id * 10 + o),
+                        ords,
+                        deck: n.deckName,
                     });
                     return id;
                 });
@@ -131,10 +164,11 @@ export class FakeAnki {
                 return null;
             }
             case "updateNoteTags":
-                this.notes.get(p.note)!.tags = [...p.tags];
+                this.notes.get(p.note).tags = [...p.tags];
                 return null;
             case "changeDeck":
-                for (const n of this.notes.values()) if (n.cards.some((c) => p.cards.includes(c))) n.deck = p.deck;
+                for (const n of this.notes.values())
+                    if (n.cards.some((c) => p.cards.includes(c))) n.deck = p.deck;
                 return null;
             case "deleteNotes":
                 p.notes.forEach((id: number) => this.notes.delete(id));

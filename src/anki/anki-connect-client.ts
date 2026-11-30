@@ -1,4 +1,5 @@
 import { RemoteNote } from "src/anki/anki-types";
+import { msg } from "src/lang/messages/translate";
 
 /**
  * Minimal, typed client for AnkiConnect (https://git.sr.ht/~foosoft/anki-connect).
@@ -120,19 +121,19 @@ export class AnkiConnectClient {
             response = await this.transport(this.url, JSON.stringify(payload));
         } catch (e) {
             throw new AnkiUnreachableError(
-                `Cannot reach AnkiConnect at ${this.url}. Is Anki running with the AnkiConnect add-on installed? (${errorMessage(e)})`,
+                msg("ANKI_ERR_UNREACHABLE", { url: this.url, reason: errorMessage(e) }),
             );
         }
 
         if (response.status < 200 || response.status >= 300) {
-            throw new AnkiConnectError(`AnkiConnect returned HTTP ${response.status}`, action);
+            throw new AnkiConnectError(msg("ANKI_ERR_HTTP", { status: response.status }), action);
         }
 
         let parsed: unknown;
         try {
             parsed = JSON.parse(response.text);
         } catch {
-            throw new AnkiConnectError("AnkiConnect returned a non-JSON response", action);
+            throw new AnkiConnectError(msg("ANKI_ERR_NON_JSON"), action);
         }
 
         if (
@@ -141,7 +142,7 @@ export class AnkiConnectClient {
             !("error" in parsed) ||
             !("result" in parsed)
         ) {
-            throw new AnkiConnectError("Unexpected AnkiConnect response shape", action);
+            throw new AnkiConnectError(msg("ANKI_ERR_BAD_SHAPE"), action);
         }
 
         const { error, result } = parsed as { error: unknown; result: T };

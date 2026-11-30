@@ -5,6 +5,7 @@ import { DataStore } from "src/data/data-store/base/data-store";
 import { DEFAULT_SETTINGS } from "src/data/settings";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
@@ -297,6 +298,7 @@ export class DataPage extends SettingsPage {
             });
 
         this.addAnkiSyncGroup();
+        this.addAiGroup();
 
         new SettingGroup(this.containerEl)
             .setHeading(t("GROUP_RESET_SETTINGS"))
@@ -324,157 +326,208 @@ export class DataPage extends SettingsPage {
             });
     }
 
+    /** A text input row. `set` receives the trimmed value. */
+    private textSetting(
+        name: string,
+        desc: string,
+        get: () => string,
+        set: (value: string) => void,
+        placeholder?: string,
+    ) {
+        return (setting: Setting) => {
+            setting
+                .setName(name)
+                .setDesc(desc)
+                .addText((text) => {
+                    text.setValue(get()).onChange(async (value) => {
+                        set(value.trim());
+                        await this.settingsManager.save();
+                    });
+                    if (placeholder) text.setPlaceholder(placeholder);
+                });
+        };
+    }
+
+    private toggleSetting(
+        name: string,
+        desc: string,
+        get: () => boolean,
+        set: (value: boolean) => void,
+    ) {
+        return (setting: Setting) => {
+            setting
+                .setName(name)
+                .setDesc(desc)
+                .addToggle((toggle) =>
+                    toggle.setValue(get()).onChange(async (value) => {
+                        set(value);
+                        await this.settingsManager.save();
+                    }),
+                );
+        };
+    }
+
     /**
-     * Settings for the one-way (content) sync to Anki via the AnkiConnect add-on.
+     * Settings for the sync with Anki through the AnkiConnect add-on.
      */
     private addAnkiSyncGroup(): void {
         const settings = this.settingsManager.settings;
         const anki = this.plugin.commandManager.ankiSyncService;
 
-        const textSetting = (
-            name: string,
-            desc: string,
-            get: () => string,
-            set: (value: string) => void,
-            placeholder?: string,
-        ) => {
-            return (setting: Setting) => {
-                setting
-                    .setName(name)
-                    .setDesc(desc)
-                    .addText((text) => {
-                        text.setValue(get()).onChange(async (value) => {
-                            set(value.trim());
-                            await this.settingsManager.save();
-                        });
-                        if (placeholder) text.setPlaceholder(placeholder);
-                    });
-            };
-        };
-
-        const toggleSetting = (
-            name: string,
-            desc: string,
-            get: () => boolean,
-            set: (value: boolean) => void,
-        ) => {
-            return (setting: Setting) => {
-                setting
-                    .setName(name)
-                    .setDesc(desc)
-                    .addToggle((toggle) =>
-                        toggle.setValue(get()).onChange(async (value) => {
-                            set(value);
-                            await this.settingsManager.save();
-                        }),
-                    );
-            };
-        };
-
         new SettingGroup(this.containerEl)
-            .setHeading("Anki sync (AnkiConnect)")
+            .setHeading(msg("ANKI_SET_HEADING"))
             .addSetting((setting: Setting) => {
-                setting.setDesc(
-                    "Copies your flashcards to Anki as notes. Requires Anki to be running with the AnkiConnect add-on (code 2055492159). Run the preview first: the first real sync adds a block id (^sr-id-…) to the end of every card line in your notes.",
-                );
+                setting.setDesc(msg("ANKI_SET_INTRO"));
             })
             .addSetting(
-                textSetting(
-                    "AnkiConnect URL",
-                    "Default: http://127.0.0.1:8765",
+                this.textSetting(
+                    msg("ANKI_SET_URL_NAME"),
+                    msg("ANKI_SET_URL_DESC"),
                     () => settings.ankiConnectUrl,
                     (v) => (settings.ankiConnectUrl = v),
                     "http://127.0.0.1:8765",
                 ),
             )
             .addSetting(
-                textSetting(
-                    "AnkiConnect API key",
-                    "Only if you configured one in the add-on. Stored unencrypted in this plugin's data.json.",
+                this.textSetting(
+                    msg("ANKI_SET_KEY_NAME"),
+                    msg("ANKI_SET_KEY_DESC"),
                     () => settings.ankiApiKey,
                     (v) => (settings.ankiApiKey = v),
                 ),
             )
             .addSetting(
-                textSetting(
-                    "Root deck",
-                    "Decks are created below this one, e.g. Obsidian::science::physics",
+                this.textSetting(
+                    msg("ANKI_SET_DECK_NAME"),
+                    msg("ANKI_SET_DECK_DESC"),
                     () => settings.ankiRootDeck,
                     (v) => (settings.ankiRootDeck = v),
                     "Obsidian",
                 ),
             )
             .addSetting(
-                textSetting(
-                    "Note type prefix",
-                    "Anki note types are named '<prefix> Basic', '<prefix> Basic (and reversed)' and '<prefix> Cloze'.",
+                this.textSetting(
+                    msg("ANKI_SET_MODEL_NAME"),
+                    msg("ANKI_SET_MODEL_DESC"),
                     () => settings.ankiModelPrefix,
                     (v) => (settings.ankiModelPrefix = v),
                     "Obsidian",
                 ),
             )
             .addSetting(
-                textSetting(
-                    "Tag prefix",
-                    "Cards get the tags <prefix> and <prefix>::<note name>. Leave empty for no tags.",
+                this.textSetting(
+                    msg("ANKI_SET_TAG_NAME"),
+                    msg("ANKI_SET_TAG_DESC"),
                     () => settings.ankiTagPrefix,
                     (v) => (settings.ankiTagPrefix = v),
                     "obsidian",
                 ),
             )
             .addSetting(
-                toggleSetting(
-                    "Drop the flashcard tag from deck names",
-                    "#flashcards/science becomes the deck 'science' instead of 'flashcards::science'.",
+                this.toggleSetting(
+                    msg("ANKI_SET_STRIP_NAME"),
+                    msg("ANKI_SET_STRIP_DESC"),
                     () => settings.ankiStripRootTag,
                     (v) => (settings.ankiStripRootTag = v),
                 ),
             )
             .addSetting(
-                toggleSetting(
-                    "Show heading context on the card",
-                    "Adds the headings above the card to the small source line under the answer.",
+                this.toggleSetting(
+                    msg("ANKI_SET_CONTEXT_NAME"),
+                    msg("ANKI_SET_CONTEXT_DESC"),
                     () => settings.ankiIncludeContext,
                     (v) => (settings.ankiIncludeContext = v),
                 ),
             )
             .addSetting(
-                toggleSetting(
-                    "Delete Anki notes whose card was removed from Obsidian",
-                    "Off by default. When off they are only reported. Deleting also deletes their review history in Anki.",
+                this.toggleSetting(
+                    msg("ANKI_SET_DELETE_NAME"),
+                    msg("ANKI_SET_DELETE_DESC"),
                     () => settings.ankiDeleteOrphans,
                     (v) => (settings.ankiDeleteOrphans = v),
                 ),
             )
             .addSetting(
-                toggleSetting(
-                    "Sync review history with Anki",
-                    "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",
+                this.toggleSetting(
+                    msg("ANKI_SET_REVIEWS_NAME"),
+                    msg("ANKI_SET_REVIEWS_DESC"),
                     () => settings.ankiSyncReviews,
                     (v) => (settings.ankiSyncReviews = v),
                 ),
             )
             .addSetting((setting: Setting) => {
                 setting
-                    .setName("Actions")
+                    .setName(msg("ANKI_SET_ACTIONS"))
                     .addButton((button) =>
-                        button.setButtonText("Test connection").onClick(async () => {
+                        button.setButtonText(msg("ANKI_BTN_TEST")).onClick(async () => {
                             await anki.testConnection();
                         }),
                     )
                     .addButton((button) =>
-                        button.setButtonText("Preview").onClick(async () => {
+                        button.setButtonText(msg("ANKI_BTN_PREVIEW")).onClick(async () => {
                             await anki.run(true);
                         }),
                     )
                     .addButton((button) =>
                         button
-                            .setButtonText("Sync now")
+                            .setButtonText(msg("ANKI_BTN_SYNC"))
                             .setCta()
                             .onClick(async () => {
                                 await anki.run(false);
                             }),
                     );
+            });
+    }
+
+    /**
+     * Settings for the optional local language model (Ollama).
+     */
+    private addAiGroup(): void {
+        const settings = this.settingsManager.settings;
+        const ai = this.plugin.commandManager.aiService;
+
+        new SettingGroup(this.containerEl)
+            .setHeading(msg("AI_SET_HEADING"))
+            .addSetting((setting: Setting) => {
+                setting.setDesc(msg("AI_SET_INTRO"));
+            })
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_URL_NAME"),
+                    msg("AI_SET_URL_DESC"),
+                    () => settings.ollamaUrl,
+                    (v) => (settings.ollamaUrl = v),
+                    "http://127.0.0.1:11434",
+                ),
+            )
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_MODEL_NAME"),
+                    msg("AI_SET_MODEL_DESC"),
+                    () => settings.ollamaModel,
+                    (v) => (settings.ollamaModel = v),
+                    "llama3.1:8b",
+                ),
+            )
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_CTX_NAME"),
+                    msg("AI_SET_CTX_DESC"),
+                    () => String(settings.ollamaNumCtx),
+                    (v) => {
+                        const n = parseInt(v, 10);
+                        // ignore nonsense instead of storing it
+                        if (Number.isFinite(n) && n >= 512) settings.ollamaNumCtx = n;
+                    },
+                    "8192",
+                ),
+            )
+            .addSetting((setting: Setting) => {
+                setting.addButton((button) =>
+                    button.setButtonText(msg("AI_BTN_DETECT")).onClick(async () => {
+                        await ai.detectModels();
+                    }),
+                );
             });
     }
 }

@@ -11,6 +11,7 @@ import {
 } from "src/anki/anki-types";
 import { ReviewSyncReport } from "src/anki/review-sync-engine";
 import { planSync, SyncPlan } from "src/anki/sync-planner";
+import { msg } from "src/lang/messages/translate";
 
 export const MIN_ANKI_CONNECT_VERSION = 6;
 
@@ -50,13 +51,13 @@ export async function runSync(
     mediaProvider: MediaProvider,
 ): Promise<SyncReport> {
     if (!options.dryRun && drafts.some((d) => d.obsidianId === null)) {
-        throw new Error("Cannot write to Anki: some cards have no id yet. Assign block ids first.");
+        throw new Error(msg("ANKI_ERR_NO_IDS"));
     }
 
     const version = await client.getVersion();
     if (version < MIN_ANKI_CONNECT_VERSION) {
         throw new Error(
-            `AnkiConnect API version ${version} is too old (need ${MIN_ANKI_CONNECT_VERSION}+). Update the add-on.`,
+            msg("ANKI_ERR_OLD_VERSION", { version, required: MIN_ANKI_CONNECT_VERSION }),
         );
     }
 
@@ -70,8 +71,7 @@ export async function runSync(
         await ensureModels(client, options.modelPrefix);
     }
 
-    const remote =
-        modelsExist || !options.dryRun ? await fetchRemoteNotes(client, modelNames) : [];
+    const remote = modelsExist || !options.dryRun ? await fetchRemoteNotes(client, modelNames) : [];
 
     const plan = planSync(drafts, remote, {
         deleteOrphans: options.deleteOrphans,
@@ -101,7 +101,10 @@ export async function runSync(
 
     // ---- media ----
     const mediaDone = new Set<string>();
-    const touched = [...plan.create, ...plan.update.filter((u) => u.fieldsChanged).map((u) => u.draft)];
+    const touched = [
+        ...plan.create,
+        ...plan.update.filter((u) => u.fieldsChanged).map((u) => u.draft),
+    ];
     for (const draft of touched) {
         for (const ref of draft.media) {
             if (mediaDone.has(ref.filename)) continue;
@@ -110,7 +113,10 @@ export async function runSync(
             if (data === null) {
                 report.problems.push({
                     kind: "media-missing",
-                    message: `Image "${ref.linkTarget}" referenced in ${draft.sourcePath} was not found`,
+                    message: msg("ANKI_PROBLEM_MEDIA_MISSING", {
+                        target: ref.linkTarget,
+                        path: draft.sourcePath,
+                    }),
                     sourcePath: draft.sourcePath,
                     lineNo: draft.lineNo,
                 });
@@ -123,7 +129,10 @@ export async function runSync(
 
     // ---- deletions (replaced notes first, so the new note can reuse the same ObsidianID) ----
     const toDelete = [...plan.replace, ...plan.remove];
-    for (const chunk of chunked(toDelete.map((n) => n.noteId), DELETE_CHUNK)) {
+    for (const chunk of chunked(
+        toDelete.map((n) => n.noteId),
+        DELETE_CHUNK,
+    )) {
         await client.deleteNotes(chunk);
     }
     report.deleted = plan.remove.length;
@@ -141,7 +150,7 @@ export async function runSync(
         );
         ids.forEach((id, i) => {
             if (id === null || id === undefined) {
-                report.problems.push(noteFailed(chunk[i], "Anki refused to create the note"));
+                report.problems.push(noteFailed(chunk[i], msg("ANKI_PROBLEM_CREATE_REFUSED")));
             } else {
                 report.created++;
             }
@@ -178,7 +187,12 @@ export async function fetchRemoteNotes(
     client: AnkiConnectClient,
     modelNames: Record<AnkiNoteKind, string>,
 ): Promise<RemoteNote[]> {
-    const query = "(" + Object.values(modelNames).map((n) => `"note:${n}"`).join(" or ") + ")";
+    const query =
+        "(" +
+        Object.values(modelNames)
+            .map((n) => `"note:${n}"`)
+            .join(" or ") +
+        ")";
     const noteIds = await client.findNotes(query);
     if (noteIds.length === 0) return [];
 

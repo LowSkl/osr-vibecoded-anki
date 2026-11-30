@@ -10,9 +10,11 @@
 // https://github.com/Steindvart
 import { IBaseLocale } from "src/lang/base-locale";
 import en from "src/lang/locale/en";
+import { RU_MESSAGES } from "src/lang/messages/ru";
 
 const ru: IBaseLocale = {
     ...en,
+    ...RU_MESSAGES,
     language: "ru",
     languageName: "Русский",
     // flashcard-modal.tsx

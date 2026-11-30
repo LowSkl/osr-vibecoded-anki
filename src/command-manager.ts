@@ -1,8 +1,10 @@
 import { Platform, TFile } from "obsidian";
 
+import { AiService } from "src/ai/ai-service";
 import { AnkiSyncService } from "src/anki/anki-sync-service";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
@@ -15,10 +17,12 @@ export class CommandManager {
     private settingsManager: SettingsManager;
     private uiManager: UIManager;
     public readonly ankiSyncService: AnkiSyncService;
+    public readonly aiService: AiService;
 
     constructor(plugin: SRPlugin, settingsManager: SettingsManager, uiManager: UIManager) {
         this.plugin = plugin;
         this.ankiSyncService = new AnkiSyncService(plugin);
+        this.aiService = new AiService(plugin);
         this.settingsManager = settingsManager;
         this.uiManager = uiManager;
     }
@@ -305,7 +309,7 @@ export class CommandManager {
     private addPluginCommands() {
         this.plugin.addCommand({
             id: "srs-anki-sync",
-            name: "Sync flashcards to Anki",
+            name: msg("ANKI_CMD_SYNC"),
             callback: async () => {
                 if (this.plugin.isInitialized) await this.ankiSyncService.run(false);
             },
@@ -313,7 +317,7 @@ export class CommandManager {
 
         this.plugin.addCommand({
             id: "srs-anki-sync-dry-run",
-            name: "Preview Anki sync (dry run, changes nothing)",
+            name: msg("ANKI_CMD_PREVIEW"),
             callback: async () => {
                 if (this.plugin.isInitialized) await this.ankiSyncService.run(true);
             },
@@ -453,8 +457,23 @@ export class CommandManager {
         });
 
         this.plugin.addCommand({
+            id: "srs-ai-generate-cards",
+            name: msg("AI_CMD_CARDS"),
+            repeatable: false,
+            checkCallback: (checking: boolean) => {
+                const openFile: TFile | null = this.plugin.app.workspace.getActiveFile();
+
+                if (openFile === null || openFile.extension !== "md" || !this.plugin.isInitialized)
+                    return false;
+
+                if (!checking) void this.aiService.openCardGenerator(openFile);
+                return true;
+            },
+        });
+
+        this.plugin.addCommand({
             id: "srs-blurt-active-note",
-            name: "Blurting: recall the active note from memory",
+            name: msg("STUDY_CMD_BLURT"),
             repeatable: false,
             checkCallback: (checking: boolean) => {
                 const openFile: TFile | null = this.plugin.app.workspace.getActiveFile();
@@ -464,7 +483,7 @@ export class CommandManager {
 
                 if (!checking) {
                     void this.plugin.app.vault.cachedRead(openFile).then((text: string) => {
-                        new BlurtModal(this.plugin.app, openFile, text).open();
+                        new BlurtModal(this.plugin.app, openFile, text, this.aiService).open();
                     });
                 }
                 return true;

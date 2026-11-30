@@ -6,7 +6,9 @@ import { DebugLoggerInstance } from "src/data/debug-logger";
 import { PluginDataError, PluginDataManager } from "src/data/plugin-data-manager";
 import { SRSettings } from "src/data/settings";
 import { SettingsManager } from "src/data/settings-manager";
+import { t } from "src/lang/helpers";
 import { LocaleManagerInstance } from "src/lang/locale-manager";
+import { setTranslator } from "src/lang/messages/translate";
 import { NextNoteReviewHandler } from "src/note/next-note-review-handler";
 import { NoteReviewQueue } from "src/note/note-review-queue";
 import { ReminderManager } from "src/scheduling/reminder-manager";
@@ -35,6 +37,10 @@ export default class SRPlugin extends Plugin {
                     await pluginDataManager.writeSettings(settings);
                 },
             );
+
+            // Texts of the Anki sync / study / local-AI features follow the plugin's language
+            // setting (looked up on every call, so a later locale change is honoured).
+            setTranslator((key, vars) => t(key, vars));
 
             this.dataManager = new DataManager(this, pluginDataManager, settingsManager);
             const uiManager = new UIManager(this, settingsManager);

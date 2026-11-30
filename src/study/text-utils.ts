@@ -14,8 +14,9 @@ export function stripMarkdown(markdown: string): string {
     s = s.replace(/^(```|~~~).*$/gm, ""); // code fences: keep the code, drop the fence lines
     s = s.replace(/!\[\[[^\]]*\]\]/g, ""); // image / note embeds
     s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ""); // markdown images
-    s = s.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) =>
-        (alias ?? target).trim(),
+    s = s.replace(
+        /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
+        (_m, target: string, alias?: string) => (alias ?? target).trim(),
     );
     s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"); // markdown links
     s = s.replace(/`+/g, ""); // inline code ticks

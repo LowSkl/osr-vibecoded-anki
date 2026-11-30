@@ -1,4 +1,7 @@
-export interface IBaseLocale {
+import { MessageKey } from "src/lang/messages/en";
+
+/** Core texts, plus the Anki / study / local-AI texts kept in src/lang/messages. */
+export interface IBaseLocale extends Record<MessageKey, string> {
     language: string;
     languageName: string;
     // flashcard-modal.tsx

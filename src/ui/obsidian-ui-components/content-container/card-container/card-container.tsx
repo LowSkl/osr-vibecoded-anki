@@ -5,6 +5,7 @@ import { App, Platform } from "obsidian";
 import { CardType } from "src/data/data-structures/card/questions/question";
 import { SRSettings } from "src/data/settings";
 import { t } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import type SRPlugin from "src/main";
 import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
@@ -201,7 +202,7 @@ export class CardContainer {
         const wrapper = this.content.createDiv({ cls: "sr-typein" });
         const input = wrapper.createEl("textarea", {
             cls: "sr-typein-input",
-            attr: { rows: "2", placeholder: "Type your answer, then press Enter…" },
+            attr: { rows: "2", placeholder: msg("STUDY_TYPEIN_PLACEHOLDER") },
         });
         input.addEventListener("keydown", (e: KeyboardEvent) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -220,24 +221,26 @@ export class CardContainer {
         const box = this.content.createDiv({ cls: "sr-typein-result" });
 
         if (typedNothing) {
-            box.createDiv({ cls: "sr-typein-label", text: "You did not type an answer." });
+            box.createDiv({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_NONE") });
             return;
         }
 
-        const verdict = comparison.exact
-            ? "✓ Matches"
-            : comparison.suggestion === "good"
-              ? "≈ Almost"
-              : comparison.suggestion === "hard"
-                ? "~ Partly right"
-                : "✗ Not quite";
+        const verdict = msg(
+            comparison.exact
+                ? "STUDY_VERDICT_MATCH"
+                : comparison.suggestion === "good"
+                  ? "STUDY_VERDICT_ALMOST"
+                  : comparison.suggestion === "hard"
+                    ? "STUDY_VERDICT_PARTLY"
+                    : "STUDY_VERDICT_WRONG",
+        );
         box.createDiv({
             cls: ["sr-typein-verdict", `sr-typein-${comparison.suggestion ?? "none"}`],
             text: `${verdict} (${Math.round(comparison.similarity * 100)}%)`,
         });
 
         const typedLine = box.createDiv({ cls: "sr-typein-line" });
-        typedLine.createSpan({ cls: "sr-typein-label", text: "Your answer: " });
+        typedLine.createSpan({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_YOURS") });
         for (const segment of comparison.typedSegments) {
             typedLine.createSpan({
                 cls: segment.kind === "extra" ? "sr-typein-extra" : "sr-typein-same",
@@ -247,7 +250,7 @@ export class CardContainer {
 
         if (comparison.missingWords.length > 0) {
             const missingLine = box.createDiv({ cls: "sr-typein-line" });
-            missingLine.createSpan({ cls: "sr-typein-label", text: "Missing: " });
+            missingLine.createSpan({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_MISSING") });
             missingLine.createSpan({
                 cls: "sr-typein-missing",
                 text: comparison.missingWords.join(" · "),

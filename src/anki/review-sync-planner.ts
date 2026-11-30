@@ -1,5 +1,5 @@
-import { AnkiCardRef, AnkiGrade, AnkiReview } from "src/anki/anki-types";
 import { RawRevlogEntry } from "src/anki/anki-connect-client";
+import { AnkiCardRef, AnkiReview } from "src/anki/anki-types";
 import { PendingReview, ReviewSyncState } from "src/anki/review-sync-state";
 
 /** Anki revlog types that change scheduling: 0 learn, 1 review, 2 relearn. */
@@ -16,7 +16,7 @@ export function parseRevlog(raw: Map<number, RawRevlogEntry[]>): Map<number, Ank
         for (const e of entries) {
             if (!SCHEDULING_TYPES.has(e.type)) continue;
             if (e.ease !== 1 && e.ease !== 2 && e.ease !== 3 && e.ease !== 4) continue;
-            reviews.push({ id: e.id, cardId, grade: e.ease as AnkiGrade });
+            reviews.push({ id: e.id, cardId, grade: e.ease });
         }
         reviews.sort((a, b) => a.id - b.id);
         out.set(cardId, reviews);

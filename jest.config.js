@@ -31,6 +31,8 @@ export default {
         "src/anki/anki-review-applier.ts",
         "src/anki/review-hook.ts",
         "src/study/blurt-modal.ts",
+        "src/ai/ai-service.ts",
+        "src/ai/ai-cards-modal.ts",
         "src/scheduling/reminder-manager.ts",
         "src/data/data-manager.ts",
         "src/data/debug-logger.ts",

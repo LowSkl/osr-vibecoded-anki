@@ -45,9 +45,8 @@ export function markdownToAnkiHtml(markdown: string): MarkdownConversion {
 
     // 2. math (before inline code so `$` inside code is not an issue: code is already stashed)
     text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_m, body) => keep(`\\[${escapeHtml(body)}\\]`));
-    text = text.replace(
-        /(?<![\\$\w])\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\d$])/g,
-        (_m, body) => keep(`\\(${escapeHtml(body)}\\)`),
+    text = text.replace(/(?<![\\$\w])\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\d$])/g, (_m, body) =>
+        keep(`\\(${escapeHtml(body)}\\)`),
     );
 
     // 3. inline code
@@ -63,22 +62,27 @@ export function markdownToAnkiHtml(markdown: string): MarkdownConversion {
         media.push({ filename, linkTarget: t });
         return keep(`<img src="${escapeAttr(filename)}">`);
     });
-    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, alt: string, src: string) => {
-        if (/^https?:\/\//i.test(src)) {
-            return keep(`<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`);
-        }
-        const target = safeDecode(src);
-        const filename = basename(target);
-        media.push({ filename, linkTarget: target });
-        return keep(`<img src="${escapeAttr(filename)}" alt="${escapeAttr(alt)}">`);
-    });
+    text = text.replace(
+        /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+        (_m, alt: string, src: string) => {
+            if (/^https?:\/\//i.test(src)) {
+                return keep(`<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`);
+            }
+            const target = safeDecode(src);
+            const filename = basename(target);
+            media.push({ filename, linkTarget: target });
+            return keep(`<img src="${escapeAttr(filename)}" alt="${escapeAttr(alt)}">`);
+        },
+    );
 
     // 5. links
     text = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) =>
         keep(escapeHtml((alias ?? target.replace(/#.*$/, "")).trim())),
     );
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_m, label: string, href: string) =>
-        keep(`<a href="${escapeAttr(href)}">${escapeHtml(label)}</a>`),
+    text = text.replace(
+        /\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+        (_m, label: string, href: string) =>
+            keep(`<a href="${escapeAttr(href)}">${escapeHtml(label)}</a>`),
     );
 
     // 6. escape everything that is left
@@ -132,7 +136,7 @@ function renderBlocks(text: string): string {
     };
     const closeLists = (toIndent: number) => {
         while (stack.length > 0 && stack[stack.length - 1].indent >= toIndent) {
-            out.push(`</li></${stack.pop()!.type}>`);
+            out.push(`</li></${stack.pop().type}>`);
         }
     };
 

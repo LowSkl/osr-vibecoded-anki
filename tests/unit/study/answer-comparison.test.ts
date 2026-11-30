@@ -42,7 +42,10 @@ describe("compareAnswers", () => {
     });
 
     test("half of the answer suggests hard", () => {
-        const r = cmp("mitochondria produce ATP through oxidative phosphorylation", "mitochondria produce ATP");
+        const r = cmp(
+            "mitochondria produce ATP through oxidative phosphorylation",
+            "mitochondria produce ATP",
+        );
         expect(r.similarity >= HARD_THRESHOLD && r.similarity < GOOD_THRESHOLD).toBe(true);
         expect(r.suggestion).toBe("hard");
         expect(r.missingWords).toEqual(["through", "oxidative", "phosphorylation"]);

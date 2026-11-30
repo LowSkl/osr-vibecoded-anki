@@ -1,20 +1,31 @@
-import { AnkiNoteDraft, RemoteNote } from "src/anki/anki-types";
 import { modelNamesFor } from "src/anki/anki-models";
+import { AnkiNoteDraft, RemoteNote } from "src/anki/anki-types";
 import { planSync, summarizePlan } from "src/anki/sync-planner";
 
 const modelNames = modelNamesFor("Obsidian");
 const OPTS = { deleteOrphans: false, modelNames };
 
 const draft = (id: string | null, over: Partial<AnkiNoteDraft> = {}): AnkiNoteDraft => ({
-    obsidianId: id, kind: "basic", deckName: "Obsidian::a",
-    fields: { Front: "f", Back: "b", Source: "s" }, tags: ["obsidian"],
-    media: [], syncHash: "h1", sourcePath: "n.md", lineNo: 0, ...over,
+    obsidianId: id,
+    kind: "basic",
+    deckName: "Obsidian::a",
+    fields: { Front: "f", Back: "b", Source: "s" },
+    tags: ["obsidian"],
+    media: [],
+    syncHash: "h1",
+    sourcePath: "n.md",
+    lineNo: 0,
+    ...over,
 });
 
 const remote = (id: string, over: Partial<RemoteNote> = {}): RemoteNote => ({
-    noteId: Math.floor(Math.random() * 1e6), modelName: modelNames.basic,
-    fields: { ObsidianID: id, SyncHash: "h1" }, tags: ["obsidian"],
-    cardIds: [11], deckName: "Obsidian::a", ...over,
+    noteId: Math.floor(Math.random() * 1e6),
+    modelName: modelNames.basic,
+    fields: { ObsidianID: id, SyncHash: "h1" },
+    tags: ["obsidian"],
+    cardIds: [11],
+    deckName: "Obsidian::a",
+    ...over,
 });
 
 describe("planSync", () => {
@@ -57,7 +68,11 @@ describe("planSync", () => {
     test("deck move is detected; unknown remote deck is ignored", () => {
         const moved = planSync([draft("x", { deckName: "Obsidian::b" })], [remote("x")], OPTS);
         expect(moved.update[0].deckChanged).toBe(true);
-        const unknown = planSync([draft("x", { deckName: "Obsidian::b" })], [remote("x", { deckName: null })], OPTS);
+        const unknown = planSync(
+            [draft("x", { deckName: "Obsidian::b" })],
+            [remote("x", { deckName: null })],
+            OPTS,
+        );
         expect(unknown.unchanged).toBe(1);
     });
 
@@ -75,7 +90,10 @@ describe("planSync", () => {
     });
 
     test("orphans are removed when deletion is enabled", () => {
-        const plan = planSync([draft("x")], [remote("x"), remote("gone")], { ...OPTS, deleteOrphans: true });
+        const plan = planSync([draft("x")], [remote("x"), remote("gone")], {
+            ...OPTS,
+            deleteOrphans: true,
+        });
         expect(plan.remove).toHaveLength(1);
         expect(plan.orphans).toHaveLength(0);
     });
@@ -88,7 +106,10 @@ describe("planSync", () => {
     });
 
     test("duplicate local ids are skipped and reported", () => {
-        const plan = planSync([draft("x"), draft("x", { lineNo: 5 }), draft("y")], [remote("x")], { ...OPTS, deleteOrphans: true });
+        const plan = planSync([draft("x"), draft("x", { lineNo: 5 }), draft("y")], [remote("x")], {
+            ...OPTS,
+            deleteOrphans: true,
+        });
         expect(plan.problems.filter((p) => p.kind === "duplicate-id")).toHaveLength(1);
         expect(plan.create).toHaveLength(1);
         // the ambiguous id must neither be updated nor have its Anki note deleted
@@ -97,23 +118,41 @@ describe("planSync", () => {
     });
 
     test("duplicate remote notes: first wins, problem reported", () => {
-        const plan = planSync([draft("x")], [remote("x", { noteId: 1 }), remote("x", { noteId: 2 })], OPTS);
+        const plan = planSync(
+            [draft("x")],
+            [remote("x", { noteId: 1 }), remote("x", { noteId: 2 })],
+            OPTS,
+        );
         expect(plan.problems.filter((p) => p.kind === "duplicate-remote")).toHaveLength(1);
         expect(plan.unchanged).toBe(1);
     });
 
     test("remote notes without ObsidianID are not ours and are ignored", () => {
-        const plan = planSync([draft("x")], [remote("", { fields: {} })], { ...OPTS, deleteOrphans: true });
+        const plan = planSync([draft("x")], [remote("", { fields: {} })], {
+            ...OPTS,
+            deleteOrphans: true,
+        });
         expect(plan.remove).toHaveLength(0);
         expect(plan.create).toHaveLength(1);
     });
 
     test("summary text", () => {
         const plan = planSync([draft("x")], [remote("gone")], OPTS);
-        expect(summarizePlan(plan)).toBe("1 to create, 0 to update, 0 unchanged, 1 orphaned (kept)");
-        const big = planSync([draft("x", { kind: "cloze" }), draft("x", { kind: "cloze" })], [remote("x"), remote("g")], { ...OPTS, deleteOrphans: true });
+        expect(summarizePlan(plan)).toBe(
+            "1 to create, 0 to update, 0 unchanged, 1 orphaned (kept)",
+        );
+        const big = planSync(
+            [draft("x", { kind: "cloze" }), draft("x", { kind: "cloze" })],
+            [remote("x"), remote("g")],
+            { ...OPTS, deleteOrphans: true },
+        );
         expect(summarizePlan(big)).toContain("1 problem(s)");
-        const rep = planSync([draft("x", { kind: "cloze" })], [remote("x"), remote("g")], { ...OPTS, deleteOrphans: true });
-        expect(summarizePlan(rep)).toBe("1 to create, 0 to update, 0 unchanged, 1 to replace (type changed), 1 to delete");
+        const rep = planSync([draft("x", { kind: "cloze" })], [remote("x"), remote("g")], {
+            ...OPTS,
+            deleteOrphans: true,
+        });
+        expect(summarizePlan(rep)).toBe(
+            "1 to create, 0 to update, 0 unchanged, 1 to replace (type changed), 1 to delete",
+        );
     });
 });

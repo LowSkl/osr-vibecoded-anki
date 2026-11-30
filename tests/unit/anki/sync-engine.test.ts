@@ -1,13 +1,27 @@
 import { AnkiConnectClient } from "src/anki/anki-connect-client";
-import { ensureModels, modelNamesFor, sanitizeModelPrefix, buildModelDefinitions, contentFieldNames } from "src/anki/anki-models";
+import {
+    buildModelDefinitions,
+    contentFieldNames,
+    ensureModels,
+    modelNamesFor,
+    sanitizeModelPrefix,
+} from "src/anki/anki-models";
 import { AnkiNoteDraft } from "src/anki/anki-types";
-import { runSync, withBookkeeping, MediaProvider } from "src/anki/sync-engine";
+import { MediaProvider, runSync, withBookkeeping } from "src/anki/sync-engine";
+
 import { FakeAnki } from "./fake-anki";
 
 const draft = (id: string, over: Partial<AnkiNoteDraft> = {}): AnkiNoteDraft => ({
-    obsidianId: id, kind: "basic", deckName: "Obsidian::bio",
-    fields: { Front: `front ${id}`, Back: "back", Source: "src" }, tags: ["obsidian"],
-    media: [], syncHash: `hash-${id}`, sourcePath: "n.md", lineNo: 0, ...over,
+    obsidianId: id,
+    kind: "basic",
+    deckName: "Obsidian::bio",
+    fields: { Front: `front ${id}`, Back: "back", Source: "src" },
+    tags: ["obsidian"],
+    media: [],
+    syncHash: `hash-${id}`,
+    sourcePath: "n.md",
+    lineNo: 0,
+    ...over,
 });
 
 const OPTS = { modelPrefix: "Obsidian", deleteOrphans: false, dryRun: false };
@@ -24,7 +38,9 @@ describe("runSync (full cycle against a fake Anki)", () => {
         const report = await runSync(client, [draft("a"), draft("b")], OPTS, noMedia);
 
         expect(report.created).toBe(2);
-        expect([...fake.models.keys()].sort()).toEqual(Object.values(modelNamesFor("Obsidian")).sort());
+        expect([...fake.models.keys()].sort()).toEqual(
+            Object.values(modelNamesFor("Obsidian")).sort(),
+        );
         expect(fake.decks.has("Obsidian::bio")).toBe(true);
         const notes = [...fake.notes.values()];
         expect(notes).toHaveLength(2);
@@ -40,7 +56,17 @@ describe("runSync (full cycle against a fake Anki)", () => {
         const report = await runSync(client, [draft("a")], OPTS, noMedia);
         expect(report.plan.unchanged).toBe(1);
         expect(report.created + report.updated + report.deleted).toBe(0);
-        const writes = fake.calls.filter((c) => ["addNotes", "updateNoteFields", "updateNoteTags", "changeDeck", "deleteNotes", "createDeck", "createModel"].includes(c));
+        const writes = fake.calls.filter((c) =>
+            [
+                "addNotes",
+                "updateNoteFields",
+                "updateNoteTags",
+                "changeDeck",
+                "deleteNotes",
+                "createDeck",
+                "createModel",
+            ].includes(c),
+        );
         expect(writes).toEqual([]);
     });
 
@@ -48,12 +74,15 @@ describe("runSync (full cycle against a fake Anki)", () => {
         const { fake, client } = setup();
         await runSync(client, [draft("a")], OPTS, noMedia);
         const idBefore = [...fake.notes.keys()][0];
-        const changed = draft("a", { syncHash: "new", fields: { Front: "edited", Back: "b", Source: "s" } });
+        const changed = draft("a", {
+            syncHash: "new",
+            fields: { Front: "edited", Back: "b", Source: "s" },
+        });
         const report = await runSync(client, [changed], OPTS, noMedia);
         expect(report.updated).toBe(1);
         expect([...fake.notes.keys()]).toEqual([idBefore]);
-        expect(fake.notes.get(idBefore)!.fields["Front"]).toBe("edited");
-        expect(fake.notes.get(idBefore)!.fields["SyncHash"]).toBe("new");
+        expect(fake.notes.get(idBefore).fields["Front"]).toBe("edited");
+        expect(fake.notes.get(idBefore).fields["SyncHash"]).toBe("new");
     });
 
     test("deck change moves cards and creates the new deck", async () => {
@@ -79,7 +108,12 @@ describe("runSync (full cycle against a fake Anki)", () => {
         expect(kept.plan.orphans).toHaveLength(1);
         expect(fake.notes.size).toBe(2);
 
-        const deleted = await runSync(client, [draft("a")], { ...OPTS, deleteOrphans: true }, noMedia);
+        const deleted = await runSync(
+            client,
+            [draft("a")],
+            { ...OPTS, deleteOrphans: true },
+            noMedia,
+        );
         expect(deleted.deleted).toBe(1);
         expect(fake.notes.size).toBe(1);
     });
@@ -96,7 +130,17 @@ describe("runSync (full cycle against a fake Anki)", () => {
     test("changing the card type replaces the note", async () => {
         const { fake, client } = setup();
         await runSync(client, [draft("a")], OPTS, noMedia);
-        const report = await runSync(client, [draft("a", { kind: "cloze", fields: { Text: "{{c1::x}}", "Back Extra": "", Source: "" } })], OPTS, noMedia);
+        const report = await runSync(
+            client,
+            [
+                draft("a", {
+                    kind: "cloze",
+                    fields: { Text: "{{c1::x}}", "Back Extra": "", Source: "" },
+                }),
+            ],
+            OPTS,
+            noMedia,
+        );
         expect(report.created).toBe(1);
         const notes = [...fake.notes.values()];
         expect(notes).toHaveLength(1);
@@ -105,18 +149,30 @@ describe("runSync (full cycle against a fake Anki)", () => {
 
     test("dry run changes nothing in Anki, even the models", async () => {
         const { fake, client } = setup();
-        const report = await runSync(client, [draft("a"), draft("b")], { ...OPTS, dryRun: true }, noMedia);
+        const report = await runSync(
+            client,
+            [draft("a"), draft("b")],
+            { ...OPTS, dryRun: true },
+            noMedia,
+        );
         expect(report.dryRun).toBe(true);
         expect(report.plan.create).toHaveLength(2);
         expect(fake.models.size).toBe(0);
         expect(fake.notes.size).toBe(0);
-        expect(fake.calls.filter((c) => ["createModel", "createDeck", "addNotes"].includes(c))).toEqual([]);
+        expect(
+            fake.calls.filter((c) => ["createModel", "createDeck", "addNotes"].includes(c)),
+        ).toEqual([]);
     });
 
     test("dry run against an existing collection reports real differences", async () => {
         const { client } = setup();
         await runSync(client, [draft("a")], OPTS, noMedia);
-        const report = await runSync(client, [draft("a", { syncHash: "x" }), draft("n")], { ...OPTS, dryRun: true }, noMedia);
+        const report = await runSync(
+            client,
+            [draft("a", { syncHash: "x" }), draft("n")],
+            { ...OPTS, dryRun: true },
+            noMedia,
+        );
         expect(report.plan.update).toHaveLength(1);
         expect(report.plan.create).toHaveLength(1);
     });
@@ -145,16 +201,29 @@ describe("runSync (full cycle against a fake Anki)", () => {
         const { fake, client } = setup();
         await runSync(client, [draft("a"), draft("b")], OPTS, noMedia);
         fake.failActions.add("updateNoteFields");
-        const report = await runSync(client, [draft("a", { syncHash: "1" }), draft("b", { syncHash: "2" })], OPTS, noMedia);
+        const report = await runSync(
+            client,
+            [draft("a", { syncHash: "1" }), draft("b", { syncHash: "2" })],
+            OPTS,
+            noMedia,
+        );
         expect(report.updated).toBe(0);
         expect(report.problems.filter((p) => p.kind === "note-failed")).toHaveLength(2);
     });
 
     test("media is stored once per file; missing media is a problem, not a crash", async () => {
         const { fake, client } = setup();
-        const media = [{ filename: "a.png", linkTarget: "x/a.png" }, { filename: "gone.png", linkTarget: "gone.png" }];
+        const media = [
+            { filename: "a.png", linkTarget: "x/a.png" },
+            { filename: "gone.png", linkTarget: "gone.png" },
+        ];
         const provider: MediaProvider = async (ref) => (ref.filename === "a.png" ? "QUJD" : null);
-        const report = await runSync(client, [draft("a", { media }), draft("b", { media })], OPTS, provider);
+        const report = await runSync(
+            client,
+            [draft("a", { media }), draft("b", { media })],
+            OPTS,
+            provider,
+        );
         expect(report.mediaStored).toBe(1);
         expect(fake.media.get("a.png")).toBe("QUJD");
         expect(report.problems.filter((p) => p.kind === "media-missing")).toHaveLength(1);
@@ -183,14 +252,17 @@ describe("models", () => {
         for (const kind of ["basic", "reversed", "cloze"] as const) {
             expect(defs[kind].inOrderFields.includes("ObsidianID")).toBe(true);
             expect(defs[kind].inOrderFields.includes("SyncHash")).toBe(true);
-            for (const f of contentFieldNames(kind)) expect(defs[kind].inOrderFields.includes(f)).toBe(true);
+            for (const f of contentFieldNames(kind))
+                expect(defs[kind].inOrderFields.includes(f)).toBe(true);
         }
     });
 
     test("ensureModels refuses a foreign model that lacks bookkeeping fields", async () => {
         const { fake, client } = setup();
         fake.models.set("Obsidian Basic", ["Front", "Back"]);
-        await expect(ensureModels(client, "Obsidian")).rejects.toThrow("missing field(s): Source, ObsidianID, SyncHash");
+        await expect(ensureModels(client, "Obsidian")).rejects.toThrow(
+            "missing field(s): Source, ObsidianID, SyncHash",
+        );
     });
 
     test("ensureModels leaves valid existing models alone", async () => {

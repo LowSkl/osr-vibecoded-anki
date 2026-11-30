@@ -5,6 +5,7 @@ import {
     chunked,
     DEFAULT_ANKI_CONNECT_URL,
 } from "src/anki/anki-connect-client";
+
 import { FakeAnki } from "./fake-anki";
 
 describe("AnkiConnectClient", () => {
@@ -63,7 +64,9 @@ describe("AnkiConnectClient", () => {
         await expect(make(200, "[]").getVersion()).rejects.toThrow("Unexpected");
         await expect(make(200, '{"result":1}').getVersion()).rejects.toThrow("Unexpected");
         await expect(make(200, "null").getVersion()).rejects.toThrow("Unexpected");
-        await expect(make(200, '{"result":null,"error":"boom"}').getVersion()).rejects.toThrow("boom");
+        await expect(make(200, '{"result":null,"error":"boom"}').getVersion()).rejects.toThrow(
+            "boom",
+        );
     });
 
     test("errors carry the action name", async () => {
@@ -87,10 +90,13 @@ describe("AnkiConnectClient", () => {
         const client = new AnkiConnectClient(fake.transport);
         const ids = await client.addNotes(
             [1, 2, 3].map((i) => ({
-                deckName: "D", modelName: "M", fields: { Front: `f${i}` }, tags: ["t"],
+                deckName: "D",
+                modelName: "M",
+                fields: { Front: `f${i}` },
+                tags: ["t"],
             })),
         );
-        const infos = await client.notesInfo([...(ids as number[]), 424242], 2);
+        const infos = await client.notesInfo([...ids, 424242], 2);
         expect(infos).toHaveLength(3);
         expect(infos[0].fields).toEqual({ Front: "f1" });
         expect(fake.calls.filter((c) => c === "notesInfo")).toHaveLength(2);
@@ -100,7 +106,9 @@ describe("AnkiConnectClient", () => {
         const fake = new FakeAnki();
         fake.decks.add("D");
         const client = new AnkiConnectClient(fake.transport);
-        const [id] = (await client.addNotes([{ deckName: "D", modelName: "M", fields: {}, tags: [] }])) as number[];
+        const [id] = await client.addNotes([
+            { deckName: "D", modelName: "M", fields: {}, tags: [] },
+        ]);
         const map = await client.cardDecks([id * 10]);
         expect(map.get(id * 10)).toBe("D");
     });
@@ -109,7 +117,13 @@ describe("AnkiConnectClient", () => {
         const fake = new FakeAnki();
         const client = new AnkiConnectClient(fake.transport);
         await client.createDeck("X");
-        await client.createModel({ modelName: "M", inOrderFields: ["A"], css: "", isCloze: false, cardTemplates: [] });
+        await client.createModel({
+            modelName: "M",
+            inOrderFields: ["A"],
+            css: "",
+            isCloze: false,
+            cardTemplates: [],
+        });
         expect(await client.modelNames()).toEqual(["M"]);
         expect(await client.modelFieldNames("M")).toEqual(["A"]);
         await client.storeMediaFile("a.png", "QQ==");

@@ -1,8 +1,10 @@
 // English
 
 import { IBaseLocale } from "src/lang/base-locale";
+import { EN_MESSAGES } from "src/lang/messages/en";
 
 const en: IBaseLocale = {
+    ...EN_MESSAGES,
     language: "en",
     languageName: "English",
     // flashcard-modal.tsx

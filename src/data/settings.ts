@@ -101,6 +101,11 @@ export interface SRSettings {
     // study modes
     typeInAnswer: boolean;
 
+    // local AI (Ollama)
+    ollamaUrl: string;
+    ollamaModel: string;
+    ollamaNumCtx: number;
+
     // logging
     showSchedulingDebugMessages: boolean;
     showParserDebugMessages: boolean;
@@ -204,6 +209,11 @@ export const DEFAULT_SETTINGS: SRSettings = {
 
     // study modes
     typeInAnswer: false,
+
+    // local AI (Ollama)
+    ollamaUrl: "http://127.0.0.1:11434",
+    ollamaModel: "",
+    ollamaNumCtx: 8192,
 
     // logging
     showSchedulingDebugMessages: false,

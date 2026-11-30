@@ -10,17 +10,27 @@ import {
 } from "src/anki/review-sync-state";
 
 const review = (over: Partial<PendingReview> = {}): PendingReview => ({
-    obsidianId: "sr-id-a", cardIdx: 0, grade: 3, at: 1000, ...over,
+    obsidianId: "sr-id-a",
+    cardIdx: 0,
+    grade: 3,
+    at: 1000,
+    ...over,
 });
 
 class MemoryIO implements StateIO {
     text: string | null = null;
     writes = 0;
     failNextWrite = false;
-    async read() { return this.text; }
+    async read() {
+        return this.text;
+    }
     async write(t: string) {
-        if (this.failNextWrite) { this.failNextWrite = false; throw new Error("disk full"); }
-        this.text = t; this.writes++;
+        if (this.failNextWrite) {
+            this.failNextWrite = false;
+            throw new Error("disk full");
+        }
+        this.text = t;
+        this.writes++;
     }
 }
 
@@ -39,20 +49,22 @@ describe("parseState", () => {
     });
 
     test("invalid fields are dropped individually", () => {
-        const parsed = parseState(JSON.stringify({
-            watermark: -3,
-            ignoredRevlogIds: [1, "x", null, 2],
-            pending: [
-                review(),
-                { obsidianId: "", cardIdx: 0, grade: 3, at: 1 },
-                { obsidianId: "a", cardIdx: -1, grade: 3, at: 1 },
-                { obsidianId: "a", cardIdx: 1.5, grade: 3, at: 1 },
-                { obsidianId: "a", cardIdx: 0, grade: 5, at: 1 },
-                { obsidianId: "a", cardIdx: 0, grade: 3, at: "now" },
-                null,
-                "x",
-            ],
-        }));
+        const parsed = parseState(
+            JSON.stringify({
+                watermark: -3,
+                ignoredRevlogIds: [1, "x", null, 2],
+                pending: [
+                    review(),
+                    { obsidianId: "", cardIdx: 0, grade: 3, at: 1 },
+                    { obsidianId: "a", cardIdx: -1, grade: 3, at: 1 },
+                    { obsidianId: "a", cardIdx: 1.5, grade: 3, at: 1 },
+                    { obsidianId: "a", cardIdx: 0, grade: 5, at: 1 },
+                    { obsidianId: "a", cardIdx: 0, grade: 3, at: "now" },
+                    null,
+                    "x",
+                ],
+            }),
+        );
         expect(parsed.watermark).toBe(0);
         expect(parsed.ignoredRevlogIds).toEqual([1, 2]);
         expect(parsed.pending).toEqual([review()]);
@@ -64,7 +76,10 @@ describe("withPendingAdded", () => {
         let s = emptyState();
         s = withPendingAdded(s, review({ at: 1 }));
         expect(s.pending).toHaveLength(1);
-        const full = { ...emptyState(), pending: Array.from({ length: MAX_PENDING_REVIEWS }, (_, i) => review({ at: i })) };
+        const full = {
+            ...emptyState(),
+            pending: Array.from({ length: MAX_PENDING_REVIEWS }, (_, i) => review({ at: i })),
+        };
         const next = withPendingAdded(full, review({ at: -1 }));
         expect(next.pending).toHaveLength(MAX_PENDING_REVIEWS);
         expect(next.pending[next.pending.length - 1].at).toBe(-1);
@@ -95,7 +110,11 @@ describe("ReviewSyncStateStore", () => {
         await store.addPending(review({ at: 1 }));
         const snapshot = await store.load();
         await store.addPending(review({ at: 2 })); // recorded while "a sync is running"
-        await store.update((cur) => ({ ...cur, pending: cur.pending.filter((p) => p.at !== 1), watermark: 9 }));
+        await store.update((cur) => ({
+            ...cur,
+            pending: cur.pending.filter((p) => p.at !== 1),
+            watermark: 9,
+        }));
         const saved = parseState(io.text);
         expect(snapshot.pending.length >= 1).toBe(true);
         expect(saved.pending.map((p) => p.at)).toEqual([2]);

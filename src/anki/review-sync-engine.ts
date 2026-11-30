@@ -7,17 +7,9 @@ import {
     RemoteNote,
     SyncProblem,
 } from "src/anki/anki-types";
-import {
-    OrdLookup,
-    planReviewSync,
-    PullItem,
-    ReviewSyncPlan,
-} from "src/anki/review-sync-planner";
-import {
-    PendingReview,
-    ReviewSyncState,
-    ReviewSyncStateStore,
-} from "src/anki/review-sync-state";
+import { OrdLookup, planReviewSync, PullItem, ReviewSyncPlan } from "src/anki/review-sync-planner";
+import { PendingReview, ReviewSyncState, ReviewSyncStateStore } from "src/anki/review-sync-state";
+import { msg } from "src/lang/messages/translate";
 
 export interface ReviewSyncReport {
     dryRun: boolean;
@@ -155,7 +147,10 @@ export async function runReviewSync(
             const first = item.reviews[0].id;
             lowestFailedId = lowestFailedId === null ? first : Math.min(lowestFailedId, first);
             report.problems.push(
-                problem(`Could not apply Anki reviews to ${item.obsidianId}: ${msg(e)}`, item.obsidianId),
+                problem(
+                    msg("ANKI_PROBLEM_REVIEW_APPLY", { id: item.obsidianId, reason: errText(e) }),
+                    item.obsidianId,
+                ),
             );
         }
     }
@@ -177,7 +172,7 @@ export async function runReviewSync(
         } catch (e) {
             // Without this the pushed reviews could come back on the next sync. Be loud.
             report.problems.push(
-                problem(`Could not read back pushed reviews from Anki: ${msg(e)}`),
+                problem(msg("ANKI_PROBLEM_REVIEW_READBACK", { reason: errText(e) })),
             );
             ownIds = [];
         }
@@ -224,7 +219,7 @@ async function pushReviews(
                 chunk.map((j) => ({ cardId: j.cardId, ease: j.review.grade })),
             );
         } catch (e) {
-            report.problems.push(problem(`Could not send reviews to Anki: ${msg(e)}`));
+            report.problems.push(problem(msg("ANKI_PROBLEM_REVIEW_SEND", { reason: errText(e) })));
             break; // keep the rest queued
         }
         chunk.forEach((job, i) => {
@@ -233,7 +228,10 @@ async function pushReviews(
                 report.pushedReviews++;
             } else {
                 report.problems.push(
-                    problem(`Anki did not accept a review for ${job.review.obsidianId}`, job.review.obsidianId),
+                    problem(
+                        msg("ANKI_PROBLEM_REVIEW_REFUSED", { id: job.review.obsidianId }),
+                        job.review.obsidianId,
+                    ),
                 );
             }
         });
@@ -245,6 +243,6 @@ function problem(message: string, obsidianId?: string): SyncProblem {
     return { kind: "review-sync-failed", message, obsidianId };
 }
 
-function msg(e: unknown): string {
+function errText(e: unknown): string {
     return e instanceof Error ? e.message : String(e);
 }

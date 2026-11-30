@@ -1,3 +1,4 @@
+import { msg } from "src/lang/messages/translate";
 import { stripMarkdown, tokenize } from "src/study/text-utils";
 
 /**
@@ -8,11 +9,20 @@ import { stripMarkdown, tokenize } from "src/study/text-utils";
  * a mirror to look into, not as a grade. Paraphrases are partly caught by crude stemming.
  */
 
-export type BlurtSuggestion = "again" | "hard" | "good" | "easy";
+/** How well the note was recalled, in plain words. */
+export type BlurtLevel = "excellent" | "good" | "partial" | "weak";
+
+/** A piece of a note line: a key word the learner wrote, one they did not, or anything else. */
+export interface BlurtSegment {
+    text: string;
+    status: "recalled" | "missing" | "other";
+}
 
 export interface BlurtUnitResult {
     /** One line / sentence of the note, as plain text. */
     text: string;
+    /** The same text cut into pieces, so it can be shown with recalled/missing words coloured. */
+    segments: BlurtSegment[];
     /** Share of this unit's key terms found in the recall, 0..1. */
     coverage: number;
     /** Key terms of the unit that were not recalled (original wording). */
@@ -30,7 +40,7 @@ export interface BlurtResult {
     /** Words the learner wrote that occur nowhere in the note: possible mistakes, or paraphrases. */
     unknownTerms: string[];
     /** null when the note has no analysable content. */
-    suggestion: BlurtSuggestion | null;
+    level: BlurtLevel | null;
 }
 
 export const STEM_LENGTH = 5;
@@ -41,8 +51,8 @@ const MAX_MISSING_TERMS = 8;
 const MAX_UNKNOWN_TERMS = 25;
 
 const STOPWORDS = new Set(
+    // English
     (
-        // English
         "the and for are but not you all any can had her was one our out has have his how its may new now old see two " +
         "who did get let put say she too use that this with from they will would there their what when which been were " +
         "than then them these those into over such only also some very just more most much many each other about after " +
@@ -71,6 +81,25 @@ function termsOf(text: string): Term[] {
         if (STOPWORDS.has(word)) continue;
         if (word.length < MIN_TERM_LENGTH && !/^\d+$/.test(word)) continue;
         out.push({ stem: stem(word), word });
+    }
+    return out;
+}
+
+/** Cuts a note line into words and the text between them, marking each key word. */
+function markUp(unit: string, recalledStems: Set<string>): BlurtSegment[] {
+    const out: BlurtSegment[] = [];
+    const push = (text: string, status: BlurtSegment["status"]) => {
+        const last = out[out.length - 1];
+        if (last && last.status === status) last.text += text;
+        else out.push({ text, status });
+    };
+
+    for (const match of unit.matchAll(/[\p{L}\p{N}'’]+|[^\p{L}\p{N}'’]+/gu)) {
+        const piece = match[0];
+        const terms = /[\p{L}\p{N}]/u.test(piece) ? termsOf(piece) : [];
+        if (terms.length !== 1)
+            push(piece, "other"); // filler word, punctuation, spacing
+        else push(piece, recalledStems.has(terms[0].stem) ? "recalled" : "missing");
     }
     return out;
 }
@@ -124,6 +153,7 @@ export function analyzeBlurt(noteMarkdown: string, recall: string): BlurtResult 
         recalledTerms += hit;
         units.push({
             text,
+            segments: markUp(text, recalled),
             coverage: byStem.size === 0 ? 0 : hit / byStem.size,
             missingTerms: missing.slice(0, MAX_MISSING_TERMS),
         });
@@ -146,15 +176,15 @@ export function analyzeBlurt(noteMarkdown: string, recall: string): BlurtResult 
         units,
         missed: units.filter((u) => u.coverage < MISSED_BELOW),
         unknownTerms: unknown,
-        suggestion: totalTerms === 0 ? null : suggestRating(coverage),
+        level: totalTerms === 0 ? null : levelFor(coverage),
     };
 }
 
-export function suggestRating(coverage: number): BlurtSuggestion {
-    if (coverage >= 0.9) return "easy";
+export function levelFor(coverage: number): BlurtLevel {
+    if (coverage >= 0.9) return "excellent";
     if (coverage >= 0.7) return "good";
-    if (coverage >= 0.4) return "hard";
-    return "again";
+    if (coverage >= 0.4) return "partial";
+    return "weak";
 }
 
 export type CalibrationVerdict = "overconfident" | "underconfident" | "calibrated";
@@ -168,7 +198,10 @@ export interface Calibration {
 }
 
 /** How far the learner's own forecast was from what they actually recalled. */
-export function calibrate(predictedPercent: number | null, actualCoverage: number): Calibration | null {
+export function calibrate(
+    predictedPercent: number | null,
+    actualCoverage: number,
+): Calibration | null {
     if (predictedPercent === null || !Number.isFinite(predictedPercent)) return null;
     const predicted = Math.min(100, Math.max(0, Math.round(predictedPercent)));
     const actual = Math.round(actualCoverage * 100);
@@ -185,7 +218,10 @@ export function calibrate(predictedPercent: number | null, actualCoverage: numbe
 export function formatGapsAsChecklist(result: BlurtResult, title: string): string {
     if (result.missed.length === 0) return "";
     const lines = result.missed.map((u) => {
-        const hint = u.missingTerms.length > 0 ? ` _(missing: ${u.missingTerms.join(", ")})_` : "";
+        const hint =
+            u.missingTerms.length > 0
+                ? ` _(${msg("STUDY_BLURT_CHECKLIST_MISSING", { terms: u.missingTerms.join(", ") })})_`
+                : "";
         return `- [ ] ${u.text}${hint}`;
     });
     return [`## ${title}`, "", ...lines, ""].join("\n");

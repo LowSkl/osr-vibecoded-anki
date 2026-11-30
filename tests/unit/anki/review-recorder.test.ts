@@ -4,12 +4,22 @@ import { parseState, ReviewSyncStateStore, StateIO } from "src/anki/review-sync-
 class MemoryIO implements StateIO {
     text: string | null = null;
     fail = false;
-    async read() { return this.text; }
-    async write(t: string) { if (this.fail) throw new Error("boom"); this.text = t; }
+    async read() {
+        return this.text;
+    }
+    async write(t: string) {
+        if (this.fail) throw new Error("boom");
+        this.text = t;
+    }
 }
 
 const event = (over: Record<string, unknown> = {}) => ({
-    notePath: "a.md", blockId: "^sr-id-abcd1234", cardIdx: 1, grade: 3 as const, at: 500, ...over,
+    notePath: "a.md",
+    blockId: "^sr-id-abcd1234",
+    cardIdx: 1,
+    grade: 3 as const,
+    at: 500,
+    ...over,
 });
 
 describe("AnkiReviewRecorder", () => {
@@ -34,7 +44,9 @@ describe("AnkiReviewRecorder", () => {
         const io = new MemoryIO();
         AnkiReviewRecorder.install(new ReviewSyncStateStore(io), () => true);
         await AnkiReviewRecorder.record(event());
-        expect(parseState(io.text).pending).toEqual([{ obsidianId: "sr-id-abcd1234", cardIdx: 1, grade: 3, at: 500 }]);
+        expect(parseState(io.text).pending).toEqual([
+            { obsidianId: "sr-id-abcd1234", cardIdx: 1, grade: 3, at: 500 },
+        ]);
         AnkiReviewRecorder.uninstall();
     });
 

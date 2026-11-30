@@ -38,21 +38,68 @@
     margin-bottom: var(--size-4-3);
 }
 
-.sr-blurt .sr-blurt-missed {
-    max-height: 260px;
-    overflow-y: auto;
+.sr-blurt .sr-blurt-help {
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    margin: var(--size-4-1) 0 var(--size-4-3);
 }
 
-.sr-blurt .sr-blurt-missing-terms {
-    color: var(--text-error);
-    font-style: italic;
+.sr-blurt .sr-blurt-verdict {
+    font-weight: var(--font-semibold);
+    margin-bottom: 0;
 }
 
-.sr-blurt .sr-blurt-over {
+.sr-blurt .sr-blurt-level-excellent,
+.sr-blurt .sr-blurt-level-good {
+    color: var(--text-success);
+}
+
+.sr-blurt .sr-blurt-level-partial {
     color: var(--text-warning);
 }
 
-.sr-blurt .sr-blurt-under,
-.sr-blurt .sr-blurt-ok {
+.sr-blurt .sr-blurt-level-weak {
+    color: var(--text-error);
+}
+
+.sr-blurt .sr-blurt-cal-overconfident {
+    color: var(--text-warning);
+}
+
+.sr-blurt .sr-blurt-cal-underconfident,
+.sr-blurt .sr-blurt-cal-calibrated {
     color: var(--text-success);
+}
+
+/* the note, marked up: what was written (green), what was not (red), everything else (grey) */
+.sr-blurt .sr-blurt-markup {
+    max-height: 320px;
+    overflow-y: auto;
+    padding: var(--size-4-2) var(--size-4-3);
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+}
+
+.sr-blurt .sr-blurt-unit {
+    margin: var(--size-4-1) 0;
+}
+
+.sr-blurt .sr-blurt-seg-recalled {
+    color: var(--text-success);
+    font-weight: var(--font-semibold);
+}
+
+.sr-blurt .sr-blurt-seg-missing {
+    color: var(--text-error);
+    font-weight: var(--font-semibold);
+    text-decoration: underline;
+    text-decoration-style: dotted;
+}
+
+.sr-blurt .sr-blurt-seg-other {
+    color: var(--text-muted);
+}
+
+.sr-blurt .sr-blurt-ai {
+    margin-top: var(--size-4-3);
 }

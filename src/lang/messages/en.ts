@@ -1,0 +1,238 @@
+/**
+ * English texts of the Anki sync, study modes and local-AI features.
+ *
+ * Placeholders look like ${name}. Every other language must provide exactly the same keys and the
+ * same placeholders (src/lang/messages/ru.ts is type-checked against this object and tests/unit/
+ * lang/messages.test.ts compares the placeholders).
+ */
+export const EN_MESSAGES = {
+    // ---- Anki: errors from AnkiConnect ----
+    ANKI_ERR_UNREACHABLE:
+        "Cannot reach AnkiConnect at ${url}. Is Anki running with the AnkiConnect add-on installed? (${reason})",
+    ANKI_ERR_HTTP: "AnkiConnect returned HTTP ${status}",
+    ANKI_ERR_NON_JSON: "AnkiConnect returned a non-JSON response",
+    ANKI_ERR_BAD_SHAPE: "Unexpected AnkiConnect response shape",
+    ANKI_ERR_MODEL_FIELDS:
+        'Anki note type "${model}" exists but is missing field(s): ${fields}. Rename or delete it in Anki (or change the note type prefix in the plugin settings).',
+    ANKI_ERR_NO_IDS: "Cannot write to Anki: some cards have no id yet. Assign block ids first.",
+    ANKI_ERR_OLD_VERSION:
+        "AnkiConnect API version ${version} is too old (need ${required}+). Update the add-on.",
+
+    // ---- Anki: problems listed in the sync report ----
+    ANKI_PROBLEM_MEDIA_MISSING: 'Image "${target}" referenced in ${path} was not found',
+    ANKI_PROBLEM_CREATE_REFUSED: "Anki refused to create the note",
+    ANKI_PROBLEM_DUPLICATE_REMOTE:
+        'Anki has more than one note with ObsidianID "${id}" (note ${noteId} ignored)',
+    ANKI_PROBLEM_DUPLICATE_ID:
+        'Block id "^${id}" is used by ${count} cards. Remove the duplicates (usually from copy-pasting a card) and sync again.',
+    ANKI_PROBLEM_EMPTY_SCAN:
+        "No flashcards were found in the vault, so ${count} Anki note(s) were NOT deleted.",
+    ANKI_PROBLEM_REVIEW_APPLY: "Could not apply Anki reviews to ${id}: ${reason}",
+    ANKI_PROBLEM_REVIEW_READBACK: "Could not read back pushed reviews from Anki: ${reason}",
+    ANKI_PROBLEM_REVIEW_SEND: "Could not send reviews to Anki: ${reason}",
+    ANKI_PROBLEM_REVIEW_REFUSED: "Anki did not accept a review for ${id}",
+    ANKI_PROBLEM_ID_NOT_ASSIGNABLE:
+        "${where}: card ends with a code block, so no block id can be added. Add a line of text after the code block or give the card a ^block-id manually.",
+    ANKI_CLOZE_NONE: "no cloze deletion found",
+    ANKI_CLOZE_OVERLAP: "generalised overlapping clozes (a/h/s) have no Anki equivalent",
+    ANKI_CLOZE_MIXED: "numbered and un-numbered clozes are mixed in one card",
+    ANKI_CLOZE_BADNUM: "cloze numbers must be 1 or greater",
+    ANKI_CLOZE_EMPTY_SIDE: "front or back is empty",
+
+    // ---- Anki: plan summary ----
+    ANKI_SUMMARY_CREATE: "${n} to create",
+    ANKI_SUMMARY_UPDATE: "${n} to update",
+    ANKI_SUMMARY_UNCHANGED: "${n} unchanged",
+    ANKI_SUMMARY_REPLACE: "${n} to replace (type changed)",
+    ANKI_SUMMARY_DELETE: "${n} to delete",
+    ANKI_SUMMARY_ORPHANS: "${n} orphaned (kept)",
+    ANKI_SUMMARY_PROBLEMS: "${n} problem(s)",
+
+    // ---- Anki: review history status ----
+    ANKI_REVIEW_ERROR: "Review history could NOT be synchronised: ${reason}",
+    ANKI_REVIEW_ERROR_NOTE: "Card content was synchronised normally.",
+    ANKI_REVIEW_OFF:
+        "Review history sync is OFF, so reviews are not exchanged with Anki. Turn on “${setting}” in ${where}.",
+    ANKI_REVIEW_NONE: "Review history: no new reviews on either side.",
+    ANKI_REVIEW_DRY:
+        "Review history: would apply ${pulled} review(s) from Anki to ${cards} card(s) and send ${pushed} review(s) to Anki.",
+    ANKI_REVIEW_DONE:
+        "Review history: applied ${pulled} review(s) from Anki to ${cards} card(s); sent ${pushed} review(s) to Anki.",
+    ANKI_REVIEW_WAITING: "${n} review(s) are waiting for their card to appear in Anki.",
+    ANKI_REVIEW_DISCARDED:
+        "${n} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.",
+
+    // ---- Anki: notices and report window ----
+    ANKI_NOTICE_CONNECTED: "Anki: connected (AnkiConnect API v${version})",
+    ANKI_NOTICE_BUSY: "Anki sync is already running",
+    ANKI_NOTICE_PREVIEWING: "Anki: previewing sync…",
+    ANKI_NOTICE_SYNCING: "Anki: syncing…",
+    ANKI_NOTICE_FAILED: "Anki sync failed: ${reason}",
+    ANKI_REPORT_TITLE_PREVIEW: "Anki sync – preview (nothing was changed)",
+    ANKI_REPORT_TITLE_DONE: "Anki sync – done",
+    ANKI_REPORT_COUNTS:
+        "Created ${created}, updated ${updated}, deleted ${deleted}, images ${media}.",
+    ANKI_REPORT_IDS_PREVIEW:
+        "${n} card(s) will get a block id (^sr-id-…) appended to their line in your notes on the first real sync.",
+    ANKI_REPORT_IDS_DONE: "${n} card(s) received a block id (^sr-id-…) in your notes.",
+    ANKI_REPORT_REVIEW_HEADING: "Review history",
+    ANKI_REPORT_LIST_CREATE: "Will be created",
+    ANKI_REPORT_LIST_UPDATE: "Will be updated",
+    ANKI_REPORT_LIST_ORPHANS: "In Anki but no longer in Obsidian",
+    ANKI_REPORT_LIST_PROBLEMS: "Problems",
+    ANKI_REPORT_MORE: "… and ${n} more",
+
+    // ---- Commands ----
+    ANKI_CMD_SYNC: "Sync flashcards to Anki",
+    ANKI_CMD_PREVIEW: "Preview Anki sync (dry run, changes nothing)",
+    STUDY_CMD_BLURT: "Blurting: recall the active note from memory",
+    AI_CMD_CARDS: "Generate flashcards from the active note with local AI",
+
+    // ---- Settings: Anki ----
+    ANKI_SETTINGS_PATH: "Settings → Data → Anki sync",
+    ANKI_SET_HEADING: "Anki sync (AnkiConnect)",
+    ANKI_SET_INTRO:
+        "Copies your flashcards to Anki as notes. Requires Anki to be running with the AnkiConnect add-on (code 2055492159). Run the preview first: the first real sync adds a block id (^sr-id-…) to the end of every card line in your notes.",
+    ANKI_SET_URL_NAME: "AnkiConnect URL",
+    ANKI_SET_URL_DESC: "Default: http://127.0.0.1:8765",
+    ANKI_SET_KEY_NAME: "AnkiConnect API key",
+    ANKI_SET_KEY_DESC:
+        "Only if you configured one in the add-on. Stored unencrypted in this plugin's data.json.",
+    ANKI_SET_DECK_NAME: "Root deck",
+    ANKI_SET_DECK_DESC: "Decks are created below this one, e.g. Obsidian::science::physics",
+    ANKI_SET_MODEL_NAME: "Note type prefix",
+    ANKI_SET_MODEL_DESC:
+        "Anki note types are named '<prefix> Basic', '<prefix> Basic (and reversed)' and '<prefix> Cloze'.",
+    ANKI_SET_TAG_NAME: "Tag prefix",
+    ANKI_SET_TAG_DESC:
+        "Cards get the tags <prefix> and <prefix>::<note name>. Leave empty for no tags.",
+    ANKI_SET_STRIP_NAME: "Drop the flashcard tag from deck names",
+    ANKI_SET_STRIP_DESC:
+        "#flashcards/science becomes the deck 'science' instead of 'flashcards::science'.",
+    ANKI_SET_CONTEXT_NAME: "Show heading context on the card",
+    ANKI_SET_CONTEXT_DESC:
+        "Adds the headings above the card to the small source line under the answer.",
+    ANKI_SET_DELETE_NAME: "Delete Anki notes whose card was removed from Obsidian",
+    ANKI_SET_DELETE_DESC:
+        "Off by default. When off they are only reported. Deleting also deletes their review history in Anki.",
+    ANKI_SET_REVIEWS_NAME: "Sync review history with Anki",
+    ANKI_SET_REVIEWS_DESC:
+        "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",
+    ANKI_SET_ACTIONS: "Actions",
+    ANKI_BTN_TEST: "Test connection",
+    ANKI_BTN_PREVIEW: "Preview",
+    ANKI_BTN_SYNC: "Sync now",
+
+    // ---- Study: type your answer ----
+    STUDY_TYPEIN_NAME: "Type your answer before revealing it",
+    STUDY_TYPEIN_DESC:
+        "Study mode for question/answer cards: type what you remember, then compare it with the real answer. Missing and extra words are marked and a rating is suggested (never Easy). Retrieval with feedback beats just looking at the answer.",
+    STUDY_TYPEIN_PLACEHOLDER: "Type your answer, then press Enter…",
+    STUDY_TYPEIN_NONE: "You did not type an answer.",
+    STUDY_TYPEIN_YOURS: "Your answer: ",
+    STUDY_TYPEIN_MISSING: "Missing: ",
+    STUDY_VERDICT_MATCH: "✓ Matches",
+    STUDY_VERDICT_ALMOST: "≈ Almost",
+    STUDY_VERDICT_PARTLY: "~ Partly right",
+    STUDY_VERDICT_WRONG: "✗ Not quite",
+
+    // ---- Study: blurting ----
+    STUDY_BLURT_TITLE: "Blurting: ${note}",
+    STUDY_BLURT_INTRO:
+        "Write down everything you remember about this note without looking at it. Wording and order do not matter; finding the gaps is the point.",
+    STUDY_BLURT_PREDICT: "Before you start: how much of the note do you expect to remember? (%)",
+    STUDY_BLURT_PREDICT_PLACEHOLDER: "optional",
+    STUDY_BLURT_PLACEHOLDER: "Start writing…",
+    STUDY_BLURT_CHECK: "Check against the note",
+    STUDY_BLURT_RESULT_TITLE: "Result: ${note}",
+    STUDY_BLURT_NO_TEXT: "This note has no text to compare against.",
+    STUDY_BLURT_SCORE: "${percent}% of the key words are in your text",
+    STUDY_BLURT_SCORE_SUB: "${recalled} of ${total} key words · ${time}",
+    STUDY_BLURT_KEYWORDS_HELP:
+        "Key words are the meaningful words of the note. Filler words like “the” or “and” are ignored, and different forms of a word count as the same word.",
+    STUDY_BLURT_LEVEL_EXCELLENT: "Excellent: you recalled almost everything.",
+    STUDY_BLURT_LEVEL_GOOD: "Good: you recalled most of it.",
+    STUDY_BLURT_LEVEL_PARTIAL: "Partial: a large part is still missing.",
+    STUDY_BLURT_LEVEL_WEAK: "Weak: most of the note was not recalled.",
+    STUDY_BLURT_NEXT_EXCELLENT: "Nothing to fix here. Test yourself again in a few days.",
+    STUDY_BLURT_NEXT_MIDDLE:
+        "Read the red words below, then press “Try again” and write it once more. The second attempt is what makes it stick.",
+    STUDY_BLURT_NEXT_WEAK:
+        "Read the note once more, then press “Try again” and write what you remember. Every gap you find now is one you can fix.",
+    STUDY_BLURT_CAL_OVER:
+        "You expected ${predicted}% but got ${actual}%: you overestimated by ${gap} points. Re-reading feels like knowing; testing yourself shows what you really know.",
+    STUDY_BLURT_CAL_UNDER:
+        "You expected ${predicted}% but got ${actual}%: you know more than you think.",
+    STUDY_BLURT_CAL_OK:
+        "You expected ${predicted}% and got ${actual}%: your estimate was accurate.",
+    STUDY_BLURT_MARKUP_TITLE: "Your note, marked up",
+    STUDY_BLURT_LEGEND:
+        "Green: you wrote it. Red: you did not write it. Grey: filler or punctuation.",
+    STUDY_BLURT_UNKNOWN_TITLE: "Words you wrote that are not in the note",
+    STUDY_BLURT_UNKNOWN_HELP:
+        "This is not necessarily wrong, you may have used synonyms. Check that none of them is a mistake.",
+    STUDY_BLURT_COPY: "Copy missed points",
+    STUDY_BLURT_COPIED: "Missed points copied to the clipboard",
+    STUDY_BLURT_AGAIN: "Try again",
+    STUDY_BLURT_CLOSE: "Close",
+    STUDY_BLURT_CHECKLIST_TITLE: "Gaps from blurting (${date})",
+    STUDY_BLURT_CHECKLIST_MISSING: "missing: ${terms}",
+
+    // ---- Local AI (Ollama): errors, settings ----
+    AI_ERR_UNREACHABLE: "Cannot reach Ollama at ${url}. Is it running? (${reason})",
+    AI_ERR_HTTP: "Ollama returned HTTP ${status}: ${detail}",
+    AI_ERR_BAD_JSON: "The model did not return valid JSON. Try again, or use a larger model.",
+    AI_ERR_TIMEOUT: "Ollama did not answer within ${seconds} seconds.",
+    AI_FAILED: "Local AI request failed: ${reason}",
+    AI_NOT_CONFIGURED: "Choose an Ollama model first: ${where}.",
+    AI_SETTINGS_PATH: "Settings → Data → Local AI (Ollama)",
+    AI_SET_HEADING: "Local AI (Ollama)",
+    AI_SET_INTRO:
+        "Optional. Uses a model running on your own computer through Ollama, so nothing leaves your machine. Used to generate flashcards from a note and for AI feedback in blurting. Small models make mistakes, so everything is shown to you before it is used.",
+    AI_SET_URL_NAME: "Ollama URL",
+    AI_SET_URL_DESC: "Default: http://127.0.0.1:11434",
+    AI_SET_MODEL_NAME: "Model",
+    AI_SET_MODEL_DESC:
+        "Name of an installed model, e.g. llama3.1:8b or qwen2.5:7b. Use “Detect models” to see what is installed.",
+    AI_SET_CTX_NAME: "Context size (tokens)",
+    AI_SET_CTX_DESC:
+        "How much text the model can read at once. Higher needs more memory. Long notes are split into parts automatically.",
+    AI_BTN_DETECT: "Detect models",
+    AI_NOTICE_MODELS: "Ollama models: ${models}",
+    AI_NOTICE_NO_MODELS:
+        "Ollama is reachable but has no models. Install one first, for example: ollama pull llama3.1:8b",
+    AI_NOTICE_PICKED: "Model set to ${model}",
+
+    // ---- Local AI: card generation ----
+    AI_CARDS_TITLE: "AI flashcards: ${note}",
+    AI_CARDS_WORKING: "Reading the note… part ${i} of ${n} (${model})",
+    AI_CARDS_CANCEL: "Cancel",
+    AI_CARDS_NONE:
+        "The model did not suggest any usable cards. Try a larger model, or a note with more factual content.",
+    AI_CARDS_FOUND: "${n} cards suggested. Untick or edit any card before inserting.",
+    AI_CARDS_TRUNC: "The note is long: only the first ${n} parts were processed.",
+    AI_CARD_BASIC: "Q&A",
+    AI_CARD_CLOZE: "Cloze",
+    AI_WARN_LONG_Q: "Long question",
+    AI_WARN_LONG_A: "Long answer: consider splitting",
+    AI_WARN_MANY_CLOZE: "Many hidden parts: consider splitting",
+    AI_WARN_DUP: "Already in the note",
+    AI_CARDS_INSERT: "Insert selected (${n})",
+    AI_CARDS_INSERTED: "Inserted ${n} card(s) into ${note}",
+    AI_CARDS_CLOSE: "Close",
+
+    // ---- Local AI: blurting review ----
+    AI_BLURT_BUTTON: "Review my recall with local AI",
+    AI_BLURT_WORKING: "Asking ${model}… this can take a minute.",
+    AI_BLURT_TITLE: "AI review",
+    AI_BLURT_WARNING:
+        "Written by a small local model: it can be wrong. Trust the note, not the AI.",
+    AI_BLURT_REMEMBERED: "Remembered correctly",
+    AI_BLURT_MISSING: "Important points you did not mention",
+    AI_BLURT_MISTAKES: "Things that contradict the note",
+    AI_BLURT_SAID: "You wrote: “${said}”. The note says: “${correct}”.",
+    AI_BLURT_EMPTY: "The AI found nothing to add.",
+    AI_BLURT_TRUNC: "The note is long: the AI only saw its first ${n} characters.",
+} satisfies Record<string, string>;
+
+export type MessageKey = keyof typeof EN_MESSAGES;

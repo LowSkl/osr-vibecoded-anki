@@ -5,12 +5,12 @@ import {
     AnkiUnreachableError,
     HttpTransport,
 } from "src/anki/anki-connect-client";
+import { modelNamesFor } from "src/anki/anki-models";
 import { AnkiReportModal } from "src/anki/anki-report-modal";
 import { applyAnkiReviews } from "src/anki/anki-review-applier";
 import { AnkiNoteDraft, AnkiNoteKind, SyncProblem } from "src/anki/anki-types";
 import { buildDraft, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
 import { generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
-import { modelNamesFor } from "src/anki/anki-models";
 import { AnkiReviewRecorder } from "src/anki/review-recorder";
 import {
     ApplyPulled,
@@ -25,6 +25,7 @@ import { fetchRemoteNotes, MediaProvider, runSync, SyncReport } from "src/anki/s
 import { CardType, Question } from "src/data/data-structures/card/questions/question";
 import { TopicPath } from "src/data/data-structures/deck/topic-path";
 import { SettingsUtil, SRSettings } from "src/data/settings";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 
 /**
@@ -69,7 +70,8 @@ export class AnkiSyncService {
                 `${plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`}/${STATE_FILE_NAME}`,
             );
         this.stateStore = new ReviewSyncStateStore({
-            read: async () => ((await adapter.exists(statePath())) ? adapter.read(statePath()) : null),
+            read: async () =>
+                (await adapter.exists(statePath())) ? adapter.read(statePath()) : null,
             write: async (text) => adapter.write(statePath(), text),
         });
         // From now on every graded card is queued for Anki (only while the setting is on).
@@ -90,7 +92,7 @@ export class AnkiSyncService {
     async testConnection(): Promise<void> {
         try {
             const version = await this.createClient().getVersion();
-            new Notice(`Anki: connected (AnkiConnect API v${version})`);
+            new Notice(msg("ANKI_NOTICE_CONNECTED", { version }));
         } catch (e) {
             new Notice(`Anki: ${e instanceof Error ? e.message : String(e)}`, 10000);
         }
@@ -101,12 +103,12 @@ export class AnkiSyncService {
      */
     async run(dryRun: boolean): Promise<SyncReport | null> {
         if (this.running) {
-            new Notice("Anki sync is already running");
+            new Notice(msg("ANKI_NOTICE_BUSY"));
             return null;
         }
         this.running = true;
         try {
-            new Notice(dryRun ? "Anki: previewing sync…" : "Anki: syncing…");
+            new Notice(msg(dryRun ? "ANKI_NOTICE_PREVIEWING" : "ANKI_NOTICE_SYNCING"));
 
             const collected = await this.collectDrafts(!dryRun);
             const report = await runSync(
@@ -147,7 +149,9 @@ export class AnkiSyncService {
             const message = e instanceof Error ? e.message : String(e);
             console.error("SR Anki sync failed:", e);
             new Notice(
-                e instanceof AnkiUnreachableError ? message : `Anki sync failed: ${message}`,
+                e instanceof AnkiUnreachableError
+                    ? message
+                    : msg("ANKI_NOTICE_FAILED", { reason: message }),
                 10000,
             );
             return null;
@@ -160,7 +164,10 @@ export class AnkiSyncService {
      * Two-way exchange of review history. Anki -> Obsidian reviews are replayed on the card's
      * schedule with their real timestamps; Obsidian -> Anki reviews are answered in Anki now.
      */
-    private async syncReviews(collected: CollectResult, dryRun: boolean): Promise<ReviewSyncReport> {
+    private async syncReviews(
+        collected: CollectResult,
+        dryRun: boolean,
+    ): Promise<ReviewSyncReport> {
         const client = this.createClient();
         const modelNames = modelNamesFor(this.settings.ankiModelPrefix);
         const remote = await fetchRemoteNotes(client, modelNames);
@@ -279,7 +286,9 @@ export class AnkiSyncService {
                 // Obsidian does not accept a block id directly after a closing code fence.
                 collected.problems.push({
                     kind: "id-not-assignable",
-                    message: `${file.path}:${question.lineNo + 1}: card ends with a code block, so no block id can be added. Add a line after the code block (e.g. a blank-looking note) or give the card a ^block-id manually.`,
+                    message: msg("ANKI_PROBLEM_ID_NOT_ASSIGNABLE", {
+                        where: `${file.path}:${question.lineNo + 1}`,
+                    }),
                     sourcePath: file.path,
                     lineNo: question.lineNo,
                 });

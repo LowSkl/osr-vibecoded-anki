@@ -84,7 +84,8 @@ export function compareAnswers(expectedMarkdown: string, typed: string): AnswerC
         similarity,
         typedSegments,
         missingWords,
-        suggestion: similarity >= GOOD_THRESHOLD ? "good" : similarity >= HARD_THRESHOLD ? "hard" : "again",
+        suggestion:
+            similarity >= GOOD_THRESHOLD ? "good" : similarity >= HARD_THRESHOLD ? "hard" : "again",
     };
 }
 
@@ -101,13 +102,15 @@ function score(
 
     const a = normalizeText(expectedText);
     const b = normalizeText(typedText);
-    const chars = a.length <= MAX_CHAR_COMPARE && b.length <= MAX_CHAR_COMPARE ? charSimilarity(a, b) : 0;
+    const chars =
+        a.length <= MAX_CHAR_COMPARE && b.length <= MAX_CHAR_COMPARE ? charSimilarity(a, b) : 0;
 
     // Everything expected is there, plus extra words: a right answer phrased as a sentence, unless
     // it is a word dump. Short answers ("Paris") are often given as a sentence ("It is Paris"),
     // so the allowance grows with the expected length but never drops below a few words.
     const extraWords = typed.length - common;
-    const contained = recall === 1 ? (extraWords <= Math.max(6, 2 * expected.length) ? 0.85 : 0.5) : 0;
+    const contained =
+        recall === 1 ? (extraWords <= Math.max(6, 2 * expected.length) ? 0.85 : 0.5) : 0;
 
     let similarity = Math.max(f1, chars, contained);
 
@@ -138,14 +141,14 @@ function match(
         const used = new Map<string, number>();
         expected.forEach((u, i) => {
             if ((available.get(u.key) ?? 0) > 0) {
-                available.set(u.key, (available.get(u.key) as number) - 1);
+                available.set(u.key, available.get(u.key) - 1);
                 matchedExpected[i] = true;
                 used.set(u.key, (used.get(u.key) ?? 0) + 1);
             }
         });
         typed.forEach((u, j) => {
             if ((used.get(u.key) ?? 0) > 0) {
-                used.set(u.key, (used.get(u.key) as number) - 1);
+                used.set(u.key, used.get(u.key) - 1);
                 matchedTyped[j] = true;
             }
         });

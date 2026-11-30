@@ -5,6 +5,7 @@ import {
     FIELD_SOURCE,
     FIELD_SYNC_HASH,
 } from "src/anki/anki-types";
+import { msg } from "src/lang/messages/translate";
 
 export const DEFAULT_MODEL_PREFIX = "Obsidian";
 
@@ -127,8 +128,7 @@ export async function ensureModels(
         const missing = def.inOrderFields.filter((f) => !fields.includes(f));
         if (missing.length > 0) {
             throw new Error(
-                `Anki note type "${def.modelName}" exists but is missing field(s): ${missing.join(", ")}. ` +
-                    `Rename or delete it in Anki (or change the model prefix in the plugin settings).`,
+                msg("ANKI_ERR_MODEL_FIELDS", { model: def.modelName, fields: missing.join(", ") }),
             );
         }
     }

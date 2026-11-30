@@ -1,4 +1,10 @@
-import { buildDraft, buildTags, deckNameFromTopicPath, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
+import {
+    buildDraft,
+    buildTags,
+    deckNameFromTopicPath,
+    DraftOptions,
+    QuestionInput,
+} from "src/anki/note-draft-builder";
 
 const OPTS: DraftOptions = {
     rootDeck: "Obsidian",
@@ -45,7 +51,10 @@ describe("buildDraft", () => {
     test("cloze card", () => {
         const r = buildDraft(
             {
-                ...base, type: "cloze", front: undefined, back: undefined,
+                ...base,
+                type: "cloze",
+                front: undefined,
+                back: undefined,
                 clozeText: "The ==mitochondrion== makes ==ATP==",
                 clozePatterns: ["==[123;;]answer[;;hint]=="],
             },
@@ -58,21 +67,41 @@ describe("buildDraft", () => {
 
     test("unsupported cloze is reported, not thrown", () => {
         const r = buildDraft(
-            { ...base, type: "cloze", clozeText: "==a;;x== ==h;;y==", clozePatterns: ["==[123;;]answer[;;hint]=="] },
+            {
+                ...base,
+                type: "cloze",
+                clozeText: "==a;;x== ==h;;y==",
+                clozePatterns: ["==[123;;]answer[;;hint]=="],
+            },
             OPTS,
         );
-        expect(r).toEqual({ ok: false, reason: "unsupported-cloze", detail: "generalised overlapping clozes (a/h/s) have no Anki equivalent" });
+        expect(r).toEqual({
+            ok: false,
+            reason: "unsupported-cloze",
+            detail: "generalised overlapping clozes (a/h/s) have no Anki equivalent",
+        });
         for (const [text, detail] of [
             ["==1;;a== ==b==", "numbered and un-numbered clozes are mixed in one card"],
             ["==0;;a==", "cloze numbers must be 1 or greater"],
         ] as const) {
-            const x = buildDraft({ ...base, type: "cloze", clozeText: text, clozePatterns: ["==[123;;]answer[;;hint]=="] }, OPTS);
+            const x = buildDraft(
+                {
+                    ...base,
+                    type: "cloze",
+                    clozeText: text,
+                    clozePatterns: ["==[123;;]answer[;;hint]=="],
+                },
+                OPTS,
+            );
             expect(x.ok === false && x.detail).toBe(detail);
         }
     });
 
     test("cloze without any cloze is an empty card", () => {
-        const r = buildDraft({ ...base, type: "cloze", clozeText: "nothing", clozePatterns: ["==answer=="] }, OPTS);
+        const r = buildDraft(
+            { ...base, type: "cloze", clozeText: "nothing", clozePatterns: ["==answer=="] },
+            OPTS,
+        );
         expect(r.ok === false && r.reason).toBe("empty-card");
     });
 
@@ -88,7 +117,10 @@ describe("buildDraft", () => {
     });
 
     test("syncHash changes with content and not with id/line", () => {
-        const h = (i: QuestionInput) => { const r = buildDraft(i, OPTS); return r.ok ? r.draft.syncHash : ""; };
+        const h = (i: QuestionInput) => {
+            const r = buildDraft(i, OPTS);
+            return r.ok ? r.draft.syncHash : "";
+        };
         expect(h(base)).toBe(h({ ...base, lineNo: 99, obsidianId: "sr-id-zzzz9999" }));
         expect(h(base) === h({ ...base, back: "changed" })).toBe(false);
         expect(h(base) === h({ ...base, type: "reversed" })).toBe(false);
@@ -98,7 +130,10 @@ describe("buildDraft", () => {
     test("source without uri or context", () => {
         const r = buildDraft({ ...base, sourceUri: undefined, context: [] }, OPTS);
         expect(r.ok && r.draft.fields["Source"]).toBe("Cells");
-        const r2 = buildDraft({ ...base, sourceUri: undefined }, { ...OPTS, includeContext: false });
+        const r2 = buildDraft(
+            { ...base, sourceUri: undefined },
+            { ...OPTS, includeContext: false },
+        );
         expect(r2.ok && r2.draft.fields["Source"]).toBe("Cells");
     });
 
@@ -110,8 +145,12 @@ describe("buildDraft", () => {
 
 describe("deckNameFromTopicPath", () => {
     test("strips only a configured root tag", () => {
-        expect(deckNameFromTopicPath(["flashcards", "a", "b"], "Root", ["flashcards"])).toBe("Root::a::b");
-        expect(deckNameFromTopicPath(["other", "a"], "Root", ["flashcards"])).toBe("Root::other::a");
+        expect(deckNameFromTopicPath(["flashcards", "a", "b"], "Root", ["flashcards"])).toBe(
+            "Root::a::b",
+        );
+        expect(deckNameFromTopicPath(["other", "a"], "Root", ["flashcards"])).toBe(
+            "Root::other::a",
+        );
     });
     test("root only / empty path", () => {
         expect(deckNameFromTopicPath(["flashcards"], "Root", ["flashcards"])).toBe("Root");
@@ -125,7 +164,10 @@ describe("deckNameFromTopicPath", () => {
 
 describe("buildTags", () => {
     test("spaces become underscores", () => {
-        expect(buildTags("My note: part 1", "my tag")).toEqual(["my_tag", "my_tag::My_note_part_1"]);
+        expect(buildTags("My note: part 1", "my tag")).toEqual([
+            "my_tag",
+            "my_tag::My_note_part_1",
+        ]);
     });
     test("empty prefix disables tags, empty note keeps prefix", () => {
         expect(buildTags("x", " ")).toEqual([]);

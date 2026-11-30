@@ -3,6 +3,7 @@ import { App, Modal } from "obsidian";
 import { reviewStatusLines } from "src/anki/report-text";
 import { SyncReport } from "src/anki/sync-engine";
 import { summarizePlan } from "src/anki/sync-planner";
+import { msg } from "src/lang/messages/translate";
 
 const MAX_LISTED = 50;
 
@@ -20,40 +21,55 @@ export class AnkiReportModal extends Modal {
         const { contentEl, report } = this;
         contentEl.empty();
         contentEl.createEl("h2", {
-            text: report.dryRun ? "Anki sync – preview (nothing was changed)" : "Anki sync – done",
+            text: msg(report.dryRun ? "ANKI_REPORT_TITLE_PREVIEW" : "ANKI_REPORT_TITLE_DONE"),
         });
 
         contentEl.createEl("p", { text: summarizePlan(report.plan) });
         if (!report.dryRun) {
             contentEl.createEl("p", {
-                text: `Created ${report.created}, updated ${report.updated}, deleted ${report.deleted}, images ${report.mediaStored}.`,
+                text: msg("ANKI_REPORT_COUNTS", {
+                    created: report.created,
+                    updated: report.updated,
+                    deleted: report.deleted,
+                    media: report.mediaStored,
+                }),
             });
         }
         if (this.newIdCount > 0) {
             contentEl.createEl("p", {
-                text: report.dryRun
-                    ? `${this.newIdCount} card(s) will get a block id (^sr-id-…) appended to their line in your notes on the first real sync.`
-                    : `${this.newIdCount} card(s) received a block id (^sr-id-…) in your notes.`,
+                text: msg(report.dryRun ? "ANKI_REPORT_IDS_PREVIEW" : "ANKI_REPORT_IDS_DONE", {
+                    n: this.newIdCount,
+                }),
             });
         }
 
-        contentEl.createEl("h4", { text: "Review history" });
-        for (const line of reviewStatusLines(report.reviews, report.reviewsEnabled, report.reviewError)) {
+        contentEl.createEl("h4", { text: msg("ANKI_REPORT_REVIEW_HEADING") });
+        for (const line of reviewStatusLines(
+            report.reviews,
+            report.reviewsEnabled,
+            report.reviewError,
+        )) {
             contentEl.createEl("p", { text: line });
         }
 
-        this.list("Will be created", report.plan.create.map((d) => `${d.sourcePath}:${d.lineNo + 1}`));
         this.list(
-            "Will be updated",
+            msg("ANKI_REPORT_LIST_CREATE"),
+            report.plan.create.map((d) => `${d.sourcePath}:${d.lineNo + 1}`),
+        );
+        this.list(
+            msg("ANKI_REPORT_LIST_UPDATE"),
             report.plan.update.map((u) => `${u.draft.sourcePath}:${u.draft.lineNo + 1}`),
         );
         this.list(
-            "In Anki but no longer in Obsidian",
+            msg("ANKI_REPORT_LIST_ORPHANS"),
             [...report.plan.orphans, ...report.plan.remove].map(
                 (n) => n.fields["ObsidianID"] ?? String(n.noteId),
             ),
         );
-        this.list("Problems", report.problems.map((p) => p.message));
+        this.list(
+            msg("ANKI_REPORT_LIST_PROBLEMS"),
+            report.problems.map((p) => p.message),
+        );
     }
 
     onClose(): void {
@@ -66,7 +82,7 @@ export class AnkiReportModal extends Modal {
         const ul = this.contentEl.createEl("ul");
         for (const item of items.slice(0, MAX_LISTED)) ul.createEl("li", { text: item });
         if (items.length > MAX_LISTED) {
-            ul.createEl("li", { text: `… and ${items.length - MAX_LISTED} more` });
+            ul.createEl("li", { text: msg("ANKI_REPORT_MORE", { n: items.length - MAX_LISTED }) });
         }
     }
 }

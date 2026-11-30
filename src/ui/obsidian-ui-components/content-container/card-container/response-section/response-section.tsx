@@ -69,7 +69,12 @@ export default class ResponseSectionComponent {
     }
 
     private clearSuggested() {
-        for (const button of [this.againButton, this.hardButton, this.goodButton, this.easyButton]) {
+        for (const button of [
+            this.againButton,
+            this.hardButton,
+            this.goodButton,
+            this.easyButton,
+        ]) {
             button.buttonEl.removeClass("sr-suggested");
         }
     }

@@ -35,9 +35,12 @@ describe("convertToAnkiCloze", () => {
 
     test("footnote style pattern from the docs", () => {
         const pattern = "==answer==[^\\[hint\\]][\\[^123\\]]";
-        expect(
-            convertToAnkiCloze("Speak ==Portuguese==^[language][^1]", [pattern]),
-        ).toEqual({ ok: true, text: "Speak {{c1::Portuguese::language}}", clozeCount: 1, explicitNumbers: true });
+        expect(convertToAnkiCloze("Speak ==Portuguese==^[language][^1]", [pattern])).toEqual({
+            ok: true,
+            text: "Speak {{c1::Portuguese::language}}",
+            clozeCount: 1,
+            explicitNumbers: true,
+        });
         // hint and number are both optional
         expect(convertToAnkiCloze("Speak ==Portuguese==", [pattern])).toEqual({
             ok: true,
@@ -61,11 +64,19 @@ describe("convertToAnkiCloze", () => {
 
     test("several patterns can be mixed in one text when numbering is consistent", () => {
         const r = convertToAnkiCloze("==one== and **two**", ["==answer==", "**answer**"]);
-        expect(r).toEqual({ ok: true, text: "{{c1::one}} and {{c2::two}}", clozeCount: 2, explicitNumbers: false });
+        expect(r).toEqual({
+            ok: true,
+            text: "{{c1::one}} and {{c2::two}}",
+            clozeCount: 2,
+            explicitNumbers: false,
+        });
     });
 
     test("no cloze found", () => {
-        expect(convertToAnkiCloze("plain text", DEFAULT)).toEqual({ ok: false, reason: "no-cloze" });
+        expect(convertToAnkiCloze("plain text", DEFAULT)).toEqual({
+            ok: false,
+            reason: "no-cloze",
+        });
     });
 
     test("generalised overlapping clozes are rejected", () => {
@@ -83,7 +94,10 @@ describe("convertToAnkiCloze", () => {
     });
 
     test("cloze number 0 is rejected", () => {
-        expect(convertToAnkiCloze("==0;;a==", DEFAULT)).toEqual({ ok: false, reason: "bad-number" });
+        expect(convertToAnkiCloze("==0;;a==", DEFAULT)).toEqual({
+            ok: false,
+            reason: "bad-number",
+        });
     });
 
     test("an invalid pattern is ignored instead of throwing", () => {

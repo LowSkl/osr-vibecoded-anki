@@ -6,6 +6,7 @@ import {
     RemoteNote,
     SyncProblem,
 } from "src/anki/anki-types";
+import { msg } from "src/lang/messages/translate";
 
 export interface PlannedUpdate {
     noteId: number;
@@ -64,7 +65,7 @@ export function planSync(
         if (remoteById.has(id)) {
             plan.problems.push({
                 kind: "duplicate-remote",
-                message: `Anki has more than one note with ObsidianID "${id}" (note ${note.noteId} ignored)`,
+                message: msg("ANKI_PROBLEM_DUPLICATE_REMOTE", { id, noteId: note.noteId }),
                 obsidianId: id,
             });
             continue;
@@ -77,13 +78,11 @@ export function planSync(
     for (const d of drafts) {
         if (d.obsidianId) localCount.set(d.obsidianId, (localCount.get(d.obsidianId) ?? 0) + 1);
     }
-    const ambiguous = new Set(
-        [...localCount.entries()].filter(([, n]) => n > 1).map(([id]) => id),
-    );
+    const ambiguous = new Set([...localCount.entries()].filter(([, n]) => n > 1).map(([id]) => id));
     for (const id of ambiguous) {
         plan.problems.push({
             kind: "duplicate-id",
-            message: `Block id "^${id}" is used by ${localCount.get(id)} cards. Remove the duplicates (usually from copy-pasting a card) and sync again.`,
+            message: msg("ANKI_PROBLEM_DUPLICATE_ID", { id, count: localCount.get(id) ?? 0 }),
             obsidianId: id,
         });
     }
@@ -140,7 +139,7 @@ export function planSync(
             plan.orphans.push(...orphaned);
             plan.problems.push({
                 kind: "empty-scan-delete-blocked",
-                message: `No flashcards were found in the vault, so ${orphaned.length} Anki note(s) were NOT deleted.`,
+                message: msg("ANKI_PROBLEM_EMPTY_SCAN", { count: orphaned.length }),
             });
         } else if (options.deleteOrphans) {
             plan.remove.push(...orphaned);
@@ -154,13 +153,16 @@ export function planSync(
 
 export function summarizePlan(plan: SyncPlan): string {
     const parts = [
-        `${plan.create.length} to create`,
-        `${plan.update.length} to update`,
-        `${plan.unchanged} unchanged`,
+        msg("ANKI_SUMMARY_CREATE", { n: plan.create.length }),
+        msg("ANKI_SUMMARY_UPDATE", { n: plan.update.length }),
+        msg("ANKI_SUMMARY_UNCHANGED", { n: plan.unchanged }),
     ];
-    if (plan.replace.length > 0) parts.push(`${plan.replace.length} to replace (type changed)`);
-    if (plan.remove.length > 0) parts.push(`${plan.remove.length} to delete`);
-    if (plan.orphans.length > 0) parts.push(`${plan.orphans.length} orphaned (kept)`);
-    if (plan.problems.length > 0) parts.push(`${plan.problems.length} problem(s)`);
+    if (plan.replace.length > 0)
+        parts.push(msg("ANKI_SUMMARY_REPLACE", { n: plan.replace.length }));
+    if (plan.remove.length > 0) parts.push(msg("ANKI_SUMMARY_DELETE", { n: plan.remove.length }));
+    if (plan.orphans.length > 0)
+        parts.push(msg("ANKI_SUMMARY_ORPHANS", { n: plan.orphans.length }));
+    if (plan.problems.length > 0)
+        parts.push(msg("ANKI_SUMMARY_PROBLEMS", { n: plan.problems.length }));
     return parts.join(", ");
 }

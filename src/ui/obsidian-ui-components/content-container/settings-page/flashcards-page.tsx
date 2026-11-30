@@ -4,6 +4,7 @@ import { DataManager } from "src/data/data-manager";
 import { DEFAULT_SETTINGS } from "src/data/settings";
 import { SettingsManager } from "src/data/settings-manager";
 import { t, tHTML } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
@@ -138,10 +139,8 @@ export class FlashcardsPage extends SettingsPage {
             })
             .addSetting((setting: Setting) => {
                 setting
-                    .setName("Type your answer before revealing it")
-                    .setDesc(
-                        "Study mode for question/answer cards: type what you remember, then compare it with the real answer. Missing and extra words are marked and a rating is suggested (never Easy). Retrieval with feedback beats just looking at the answer.",
-                    )
+                    .setName(msg("STUDY_TYPEIN_NAME"))
+                    .setDesc(msg("STUDY_TYPEIN_DESC"))
                     .addToggle((toggle) =>
                         toggle
                             .setValue(this.settingsManager.settings.typeInAnswer)

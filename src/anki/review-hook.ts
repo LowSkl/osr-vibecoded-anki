@@ -37,7 +37,11 @@ export function gradeToReviewResponse(grade: AnkiGrade): ReviewResponse {
  * Called by the review screen after a card's schedule was updated.
  * Obsidian-coupled glue (excluded from coverage); the logic lives in AnkiReviewRecorder.
  */
-export function recordReviewForAnki(question: Question, card: Card, response: ReviewResponse): void {
+export function recordReviewForAnki(
+    question: Question,
+    card: Card,
+    response: ReviewResponse,
+): void {
     if (!AnkiReviewRecorder.isActive()) return;
     try {
         void AnkiReviewRecorder.record({

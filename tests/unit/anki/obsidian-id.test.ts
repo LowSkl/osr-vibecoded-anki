@@ -17,7 +17,14 @@ describe("obsidian ids", () => {
     test("generation is deterministic for a fixed random source", () => {
         let n = 0;
         const rnd = () => (n++ % 10) / 10;
-        expect(generateObsidianId(rnd)).toBe(generateObsidianId((() => { let m = 0; return () => (m++ % 10) / 10; })()));
+        expect(generateObsidianId(rnd)).toBe(
+            generateObsidianId(
+                (() => {
+                    let m = 0;
+                    return () => (m++ % 10) / 10;
+                })(),
+            ),
+        );
     });
 
     test("ids are practically unique", () => {

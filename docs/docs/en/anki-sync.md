@@ -6,8 +6,8 @@ in Anki (desktop, AnkiDroid, AnkiMobile) and use Anki features such as image occ
 filtered decks or the FSRS optimizer.
 
 !!! info "What is synchronised"
-    Card *content* flows Obsidian → Anki. Optionally (setting *Sync review history with Anki*) your
-    *review history* flows both ways, see [Review history](#review-history) below.
+Card _content_ flows Obsidian → Anki. Optionally (setting _Sync review history with Anki_) your
+_review history_ flows both ways, see [Review history](#review-history) below.
 
 ## Setup
 
@@ -33,20 +33,20 @@ configuration).
 - Images referenced by cards are copied into Anki's media folder.
 
 !!! note "Cards that end with a code block"
-    Obsidian does not accept a block id directly after a closing code fence, so such cards cannot be
-    synced. The preview lists them. Add a line after the code block or give the card a `^block-id`.
+Obsidian does not accept a block id directly after a closing code fence, so such cards cannot be
+synced. The preview lists them. Add a line after the code block or give the card a `^block-id`.
 
 ## Later syncs
 
-| Situation | Result |
-| --- | --- |
-| Card unchanged | Nothing is touched. |
-| Card text edited in Obsidian | The Anki note is updated **in place** (same note, review history kept). Edits you made to that note in Anki are overwritten. |
-| Card moved to another tag/folder | Its Anki cards move to the matching deck. |
-| Tags | Missing managed tags are added. Tags you added in Anki are never removed. |
-| Card type changed (e.g. basic → cloze) | Anki cannot convert in place: the old note is deleted and a new one created. Its review history is lost. |
-| Card deleted in Obsidian | Reported as *orphaned* and kept. Deleted only if you enable *Delete Anki notes whose card was removed*. A sync that finds **no** cards at all never deletes anything. |
-| Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate. |
+| Situation                                 | Result                                                                                                                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card unchanged                            | Nothing is touched.                                                                                                                                                   |
+| Card text edited in Obsidian              | The Anki note is updated **in place** (same note, review history kept). Edits you made to that note in Anki are overwritten.                                          |
+| Card moved to another tag/folder          | Its Anki cards move to the matching deck.                                                                                                                             |
+| Tags                                      | Missing managed tags are added. Tags you added in Anki are never removed.                                                                                             |
+| Card type changed (e.g. basic → cloze)    | Anki cannot convert in place: the old note is deleted and a new one created. Its review history is lost.                                                              |
+| Card deleted in Obsidian                  | Reported as _orphaned_ and kept. Deleted only if you enable _Delete Anki notes whose card was removed_. A sync that finds **no** cards at all never deletes anything. |
+| Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate.                                                                                                         |
 
 ## Review history
 
@@ -69,7 +69,7 @@ Things to know:
   Anki review that is not newer than the last review Obsidian knows about is skipped.
   If both sides reviewed the same card between syncs, both reviews are exchanged; the later one wins
   in each scheduler.
-- Not synchronised: *Reset* (forget) in Obsidian, manual reschedules / forgetting in Anki, reviews in
+- Not synchronised: _Reset_ (forget) in Obsidian, manual reschedules / forgetting in Anki, reviews in
   filtered/cram decks, and explicitly numbered clozes (`==1;;…==`, their card order cannot be matched
   reliably). The preview tells you how many reviews would be dropped.
 - The bookkeeping lives in `anki-sync-state.json` inside the plugin folder (per device). Do not delete
@@ -83,12 +83,12 @@ fenced code, links, images and LaTeX (`$…$`, `$$…$$` → Anki's MathJax) are
 callouts, footnotes and transclusions of other notes are not converted.
 
 Cloze patterns from your settings are translated to Anki's `{{c1::answer::hint}}`. Not supported
-(reported, card skipped): the generalised *overlapping* clozes (`a`, `h`, `s` ids) and cards mixing
+(reported, card skipped): the generalised _overlapping_ clozes (`a`, `h`, `s` ids) and cards mixing
 numbered and un-numbered clozes.
 
 ## Limitations
 
 - Card content flows Obsidian → Anki only; edits to card text in Anki are not read back.
 - Needs Anki running. There is no AnkiWeb API.
-- Block ids of cards that already had a *foreign* block id (not `^sr-id-…`) are combined with the note
+- Block ids of cards that already had a _foreign_ block id (not `^sr-id-…`) are combined with the note
   path to form the Anki id; renaming or moving such a note makes the old Anki note an orphan.

@@ -1,4 +1,5 @@
 import { ReviewSyncReport } from "src/anki/review-sync-engine";
+import { msg } from "src/lang/messages/translate";
 
 /**
  * Human-readable status of the review-history part of a sync. The report window always shows
@@ -10,15 +11,14 @@ export function reviewStatusLines(
     error?: string,
 ): string[] {
     if (error) {
-        return [
-            `Review history could NOT be synchronised: ${error}`,
-            "Card content was synchronised normally.",
-        ];
+        return [msg("ANKI_REVIEW_ERROR", { reason: error }), msg("ANKI_REVIEW_ERROR_NOTE")];
     }
     if (!enabled || !reviews) {
         return [
-            "Review history sync is OFF, so reviews are not exchanged with Anki. " +
-                "Turn on “Sync review history with Anki” in Settings → Data → Anki sync.",
+            msg("ANKI_REVIEW_OFF", {
+                setting: msg("ANKI_SET_REVIEWS_NAME"),
+                where: msg("ANKI_SETTINGS_PATH"),
+            }),
         ];
     }
 
@@ -28,27 +28,16 @@ export function reviewStatusLines(
         reviews.pushedReviews === 0 &&
         reviews.waiting === 0 &&
         reviews.discarded === 0;
+    const counts = {
+        pulled: reviews.pulledReviews,
+        cards: reviews.pulledCards,
+        pushed: reviews.pushedReviews,
+    };
 
-    if (reviews.dryRun) {
-        lines.push(
-            nothing
-                ? "Review history: no new reviews on either side."
-                : `Review history: would apply ${reviews.pulledReviews} review(s) from Anki to ${reviews.pulledCards} card(s) and send ${reviews.pushedReviews} review(s) to Anki.`,
-        );
-    } else {
-        lines.push(
-            nothing
-                ? "Review history: no new reviews on either side."
-                : `Review history: applied ${reviews.pulledReviews} review(s) from Anki to ${reviews.pulledCards} card(s); sent ${reviews.pushedReviews} review(s) to Anki.`,
-        );
-    }
-    if (reviews.waiting > 0) {
-        lines.push(`${reviews.waiting} review(s) are waiting for their card to appear in Anki.`);
-    }
-    if (reviews.discarded > 0) {
-        lines.push(
-            `${reviews.discarded} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.`,
-        );
-    }
+    if (nothing) lines.push(msg("ANKI_REVIEW_NONE"));
+    else lines.push(msg(reviews.dryRun ? "ANKI_REVIEW_DRY" : "ANKI_REVIEW_DONE", counts));
+
+    if (reviews.waiting > 0) lines.push(msg("ANKI_REVIEW_WAITING", { n: reviews.waiting }));
+    if (reviews.discarded > 0) lines.push(msg("ANKI_REVIEW_DISCARDED", { n: reviews.discarded }));
     return lines;
 }

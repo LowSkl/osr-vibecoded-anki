@@ -96,7 +96,7 @@ function readBracketBlock(pattern: string, start: number): { inner: string; next
 }
 
 function escapeRegex(s: string): string {
-    return s.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
+    return s.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
 }
 
 export type ClozeConversion =
@@ -152,7 +152,7 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
 
     const numbered = kept.filter((m) => m.seq !== null).length;
     if (numbered !== 0 && numbered !== kept.length) return { ok: false, reason: "mixed-numbering" };
-    if (numbered > 0 && kept.some((m) => parseInt(m.seq as string, 10) < 1)) {
+    if (numbered > 0 && kept.some((m) => parseInt(m.seq, 10) < 1)) {
         return { ok: false, reason: "bad-number" };
     }
 
@@ -160,7 +160,7 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
     let pos = 0;
     const ids = new Set<number>();
     kept.forEach((m, idx) => {
-        const id = numbered > 0 ? parseInt(m.seq as string, 10) : idx + 1;
+        const id = numbered > 0 ? parseInt(m.seq, 10) : idx + 1;
         ids.add(id);
         out += text.slice(pos, m.start);
         out += `{{c${id}::${m.answer}${m.hint ? `::${m.hint}` : ""}}}`;

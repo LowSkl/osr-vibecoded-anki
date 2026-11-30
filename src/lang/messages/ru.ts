@@ -1,0 +1,234 @@
+import { MessageKey } from "src/lang/messages/en";
+
+/** Русские тексты синхронизации с Anki, режимов заучивания и локального ИИ. */
+export const RU_MESSAGES: Record<MessageKey, string> = {
+    // ---- Anki: ошибки AnkiConnect ----
+    ANKI_ERR_UNREACHABLE:
+        "Не удаётся связаться с AnkiConnect по адресу ${url}. Anki запущен и дополнение AnkiConnect установлено? (${reason})",
+    ANKI_ERR_HTTP: "AnkiConnect вернул HTTP ${status}",
+    ANKI_ERR_NON_JSON: "AnkiConnect вернул ответ не в формате JSON",
+    ANKI_ERR_BAD_SHAPE: "Неожиданный формат ответа AnkiConnect",
+    ANKI_ERR_MODEL_FIELDS:
+        "Тип заметки Anki «${model}» уже существует, но в нём нет полей: ${fields}. Переименуйте или удалите его в Anki (или измените префикс типа заметки в настройках плагина).",
+    ANKI_ERR_NO_IDS:
+        "Нельзя записать в Anki: у некоторых карточек ещё нет идентификатора. Сначала назначьте им блок-ID.",
+    ANKI_ERR_OLD_VERSION:
+        "Версия API AnkiConnect ${version} слишком старая (нужна ${required}+). Обновите дополнение.",
+
+    // ---- Anki: проблемы в отчёте ----
+    ANKI_PROBLEM_MEDIA_MISSING: "Изображение «${target}» из ${path} не найдено",
+    ANKI_PROBLEM_CREATE_REFUSED: "Anki отказался создать заметку",
+    ANKI_PROBLEM_DUPLICATE_REMOTE:
+        "В Anki несколько заметок с ObsidianID «${id}» (заметка ${noteId} пропущена)",
+    ANKI_PROBLEM_DUPLICATE_ID:
+        "Блок-ID «^${id}» используется в карточках: ${count}. Уберите дубликаты (обычно они появляются при копировании карточки) и синхронизируйте снова.",
+    ANKI_PROBLEM_EMPTY_SCAN:
+        "В хранилище не найдено ни одной карточки, поэтому заметки Anki (${count}) НЕ были удалены.",
+    ANKI_PROBLEM_REVIEW_APPLY: "Не удалось применить повторения из Anki к ${id}: ${reason}",
+    ANKI_PROBLEM_REVIEW_READBACK: "Не удалось прочитать из Anki отправленные повторения: ${reason}",
+    ANKI_PROBLEM_REVIEW_SEND: "Не удалось отправить повторения в Anki: ${reason}",
+    ANKI_PROBLEM_REVIEW_REFUSED: "Anki не принял повторение для ${id}",
+    ANKI_PROBLEM_ID_NOT_ASSIGNABLE:
+        "${where}: карточка заканчивается блоком кода, поэтому добавить блок-ID нельзя. Добавьте строку текста после блока кода или задайте карточке ^блок-ID вручную.",
+    ANKI_CLOZE_NONE: "не найдено ни одного пропуска (cloze)",
+    ANKI_CLOZE_OVERLAP: "обобщённые перекрывающиеся пропуски (a/h/s) не имеют аналога в Anki",
+    ANKI_CLOZE_MIXED: "в одной карточке смешаны пропуски с номерами и без",
+    ANKI_CLOZE_BADNUM: "номера пропусков должны быть не меньше 1",
+    ANKI_CLOZE_EMPTY_SIDE: "лицевая или обратная сторона пуста",
+
+    // ---- Anki: сводка плана ----
+    ANKI_SUMMARY_CREATE: "создать: ${n}",
+    ANKI_SUMMARY_UPDATE: "обновить: ${n}",
+    ANKI_SUMMARY_UNCHANGED: "без изменений: ${n}",
+    ANKI_SUMMARY_REPLACE: "заменить (сменился тип): ${n}",
+    ANKI_SUMMARY_DELETE: "удалить: ${n}",
+    ANKI_SUMMARY_ORPHANS: "осиротевших (оставлены): ${n}",
+    ANKI_SUMMARY_PROBLEMS: "проблем: ${n}",
+
+    // ---- Anki: история повторений ----
+    ANKI_REVIEW_ERROR: "История повторений НЕ синхронизирована: ${reason}",
+    ANKI_REVIEW_ERROR_NOTE: "Содержимое карточек синхронизировано как обычно.",
+    ANKI_REVIEW_OFF:
+        "Синхронизация истории повторений ВЫКЛЮЧЕНА: повторения с Anki не обмениваются. Включите «${setting}» в разделе ${where}.",
+    ANKI_REVIEW_NONE: "История повторений: новых повторений нет ни с одной стороны.",
+    ANKI_REVIEW_DRY:
+        "История повторений: будет применено повторений из Anki: ${pulled} (карточек: ${cards}), будет отправлено в Anki: ${pushed}.",
+    ANKI_REVIEW_DONE:
+        "История повторений: применено повторений из Anki: ${pulled} (карточек: ${cards}); отправлено в Anki: ${pushed}.",
+    ANKI_REVIEW_WAITING: "Повторений, ожидающих появления карточки в Anki: ${n}.",
+    ANKI_REVIEW_DISCARDED:
+        "Отброшено повторений: ${n}. Карточки с явно пронумерованными пропусками нельзя сопоставить с карточками Anki.",
+
+    // ---- Anki: уведомления и окно отчёта ----
+    ANKI_NOTICE_CONNECTED: "Anki: соединение установлено (AnkiConnect API v${version})",
+    ANKI_NOTICE_BUSY: "Синхронизация с Anki уже выполняется",
+    ANKI_NOTICE_PREVIEWING: "Anki: предпросмотр синхронизации…",
+    ANKI_NOTICE_SYNCING: "Anki: синхронизация…",
+    ANKI_NOTICE_FAILED: "Ошибка синхронизации с Anki: ${reason}",
+    ANKI_REPORT_TITLE_PREVIEW: "Синхронизация с Anki – предпросмотр (ничего не изменено)",
+    ANKI_REPORT_TITLE_DONE: "Синхронизация с Anki – готово",
+    ANKI_REPORT_COUNTS:
+        "Создано: ${created}, обновлено: ${updated}, удалено: ${deleted}, изображений: ${media}.",
+    ANKI_REPORT_IDS_PREVIEW:
+        "При первой настоящей синхронизации в конец строки ${n} карточек в ваших заметках будет добавлен блок-ID (^sr-id-…).",
+    ANKI_REPORT_IDS_DONE: "Карточкам (${n}) в ваших заметках добавлен блок-ID (^sr-id-…).",
+    ANKI_REPORT_REVIEW_HEADING: "История повторений",
+    ANKI_REPORT_LIST_CREATE: "Будут созданы",
+    ANKI_REPORT_LIST_UPDATE: "Будут обновлены",
+    ANKI_REPORT_LIST_ORPHANS: "Есть в Anki, но больше нет в Obsidian",
+    ANKI_REPORT_LIST_PROBLEMS: "Проблемы",
+    ANKI_REPORT_MORE: "… и ещё ${n}",
+
+    // ---- Команды ----
+    ANKI_CMD_SYNC: "Синхронизировать карточки с Anki",
+    ANKI_CMD_PREVIEW: "Предпросмотр синхронизации с Anki (ничего не меняет)",
+    STUDY_CMD_BLURT: "Вспомнить по памяти: записать всё, что помню об этой заметке",
+    AI_CMD_CARDS: "Создать карточки из этой заметки с помощью локального ИИ",
+
+    // ---- Настройки: Anki ----
+    ANKI_SETTINGS_PATH: "Настройки → Данные → Синхронизация с Anki",
+    ANKI_SET_HEADING: "Синхронизация с Anki (AnkiConnect)",
+    ANKI_SET_INTRO:
+        "Копирует ваши карточки в Anki в виде заметок. Anki должен быть запущен с дополнением AnkiConnect (код 2055492159). Сначала запустите предпросмотр: первая настоящая синхронизация добавляет блок-ID (^sr-id-…) в конец каждой строки карточки в ваших заметках.",
+    ANKI_SET_URL_NAME: "Адрес AnkiConnect",
+    ANKI_SET_URL_DESC: "По умолчанию: http://127.0.0.1:8765",
+    ANKI_SET_KEY_NAME: "Ключ API AnkiConnect",
+    ANKI_SET_KEY_DESC:
+        "Нужен, только если вы задали его в дополнении. Хранится в data.json плагина без шифрования.",
+    ANKI_SET_DECK_NAME: "Корневая колода",
+    ANKI_SET_DECK_DESC: "Колоды создаются внутри неё, например Obsidian::наука::физика",
+    ANKI_SET_MODEL_NAME: "Префикс типов заметок",
+    ANKI_SET_MODEL_DESC:
+        "Типы заметок Anki называются «<префикс> Basic», «<префикс> Basic (and reversed)» и «<префикс> Cloze».",
+    ANKI_SET_TAG_NAME: "Префикс тегов",
+    ANKI_SET_TAG_DESC:
+        "Карточки получают теги <префикс> и <префикс>::<название заметки>. Оставьте пустым, чтобы не ставить теги.",
+    ANKI_SET_STRIP_NAME: "Убирать тег карточек из названий колод",
+    ANKI_SET_STRIP_DESC:
+        "#flashcards/наука превратится в колоду «наука», а не «flashcards::наука».",
+    ANKI_SET_CONTEXT_NAME: "Показывать заголовки на карточке",
+    ANKI_SET_CONTEXT_DESC:
+        "Добавляет заголовки, под которыми стоит карточка, в маленькую строку-источник под ответом.",
+    ANKI_SET_DELETE_NAME: "Удалять заметки Anki, чьи карточки убраны из Obsidian",
+    ANKI_SET_DELETE_DESC:
+        "По умолчанию выключено: такие заметки только показываются в отчёте. Удаление стирает и их историю повторений в Anki.",
+    ANKI_SET_REVIEWS_NAME: "Синхронизировать историю повторений с Anki",
+    ANKI_SET_REVIEWS_DESC:
+        "Повторения, сделанные в Anki, применяются к вашим карточкам в Obsidian, а оценки из Obsidian отправляются в Anki. Отправляются только повторения, сделанные ПОСЛЕ включения этой настройки. В Anki оценки попадают со временем синхронизации, а у каждой стороны свой планировщик, поэтому сроки близки, но не совпадают.",
+    ANKI_SET_ACTIONS: "Действия",
+    ANKI_BTN_TEST: "Проверить соединение",
+    ANKI_BTN_PREVIEW: "Предпросмотр",
+    ANKI_BTN_SYNC: "Синхронизировать",
+
+    // ---- Заучивание: ввод ответа ----
+    STUDY_TYPEIN_NAME: "Вводить ответ до его показа",
+    STUDY_TYPEIN_DESC:
+        "Режим для карточек «вопрос-ответ»: введите то, что помните, и сравните с настоящим ответом. Недостающие и лишние слова отмечаются, предлагается оценка (никогда «Легко»). Вспоминание с обратной связью работает лучше, чем простой просмотр ответа.",
+    STUDY_TYPEIN_PLACEHOLDER: "Введите ответ и нажмите Enter…",
+    STUDY_TYPEIN_NONE: "Вы не ввели ответ.",
+    STUDY_TYPEIN_YOURS: "Ваш ответ: ",
+    STUDY_TYPEIN_MISSING: "Не хватает: ",
+    STUDY_VERDICT_MATCH: "✓ Совпадает",
+    STUDY_VERDICT_ALMOST: "≈ Почти",
+    STUDY_VERDICT_PARTLY: "~ Частично верно",
+    STUDY_VERDICT_WRONG: "✗ Не совсем",
+
+    // ---- Заучивание: вспоминание по памяти ----
+    STUDY_BLURT_TITLE: "Вспоминание: ${note}",
+    STUDY_BLURT_INTRO:
+        "Запишите всё, что помните об этой заметке, не подглядывая. Формулировки и порядок не важны: смысл в том, чтобы найти пробелы.",
+    STUDY_BLURT_PREDICT: "Прежде чем начать: сколько заметки, по-вашему, вы вспомните? (%)",
+    STUDY_BLURT_PREDICT_PLACEHOLDER: "по желанию",
+    STUDY_BLURT_PLACEHOLDER: "Начните писать…",
+    STUDY_BLURT_CHECK: "Сверить с заметкой",
+    STUDY_BLURT_RESULT_TITLE: "Результат: ${note}",
+    STUDY_BLURT_NO_TEXT: "В этой заметке нет текста, с которым можно сравнить.",
+    STUDY_BLURT_SCORE: "${percent}% ключевых слов есть в вашем тексте",
+    STUDY_BLURT_SCORE_SUB: "ключевых слов: ${recalled} из ${total} · ${time}",
+    STUDY_BLURT_KEYWORDS_HELP:
+        "Ключевые слова – это значимые слова заметки. Служебные слова («и», «в», «the») не учитываются, а разные формы одного слова считаются одним словом.",
+    STUDY_BLURT_LEVEL_EXCELLENT: "Отлично: вы вспомнили почти всё.",
+    STUDY_BLURT_LEVEL_GOOD: "Хорошо: вы вспомнили большую часть.",
+    STUDY_BLURT_LEVEL_PARTIAL: "Частично: значительной части ещё не хватает.",
+    STUDY_BLURT_LEVEL_WEAK: "Слабо: большая часть заметки не вспомнилась.",
+    STUDY_BLURT_NEXT_EXCELLENT: "Исправлять нечего. Проверьте себя ещё раз через несколько дней.",
+    STUDY_BLURT_NEXT_MIDDLE:
+        "Прочитайте красные слова ниже, затем нажмите «Попробовать ещё раз» и напишите снова. Именно вторая попытка закрепляет материал.",
+    STUDY_BLURT_NEXT_WEAK:
+        "Перечитайте заметку, затем нажмите «Попробовать ещё раз» и запишите, что помните. Каждый пробел, найденный сейчас, можно исправить.",
+    STUDY_BLURT_CAL_OVER:
+        "Вы ожидали ${predicted}%, а получилось ${actual}%: вы переоценили себя на ${gap} п.п. Перечитывание создаёт ощущение, что вы знаете; проверка вспоминанием показывает, что вы знаете на самом деле.",
+    STUDY_BLURT_CAL_UNDER:
+        "Вы ожидали ${predicted}%, а получилось ${actual}%: вы знаете больше, чем думаете.",
+    STUDY_BLURT_CAL_OK: "Вы ожидали ${predicted}% и получили ${actual}%: оценка была точной.",
+    STUDY_BLURT_MARKUP_TITLE: "Ваша заметка с разметкой",
+    STUDY_BLURT_LEGEND:
+        "Зелёное: вы это написали. Красное: вы этого не написали. Серое: служебные слова и знаки.",
+    STUDY_BLURT_UNKNOWN_TITLE: "Слова, которые вы написали, но которых нет в заметке",
+    STUDY_BLURT_UNKNOWN_HELP:
+        "Это не обязательно ошибка: вы могли употребить синонимы. Проверьте, что среди них нет ошибок.",
+    STUDY_BLURT_COPY: "Скопировать пропущенное",
+    STUDY_BLURT_COPIED: "Пропущенное скопировано в буфер обмена",
+    STUDY_BLURT_AGAIN: "Попробовать ещё раз",
+    STUDY_BLURT_CLOSE: "Закрыть",
+    STUDY_BLURT_CHECKLIST_TITLE: "Пробелы по результатам вспоминания (${date})",
+    STUDY_BLURT_CHECKLIST_MISSING: "не хватает: ${terms}",
+
+    // ---- Локальный ИИ (Ollama): ошибки и настройки ----
+    AI_ERR_UNREACHABLE: "Не удаётся связаться с Ollama по адресу ${url}. Он запущен? (${reason})",
+    AI_ERR_HTTP: "Ollama вернул HTTP ${status}: ${detail}",
+    AI_ERR_BAD_JSON:
+        "Модель вернула некорректный JSON. Попробуйте ещё раз или возьмите модель побольше.",
+    AI_ERR_TIMEOUT: "Ollama не ответил за ${seconds} с.",
+    AI_FAILED: "Запрос к локальному ИИ не удался: ${reason}",
+    AI_NOT_CONFIGURED: "Сначала выберите модель Ollama: ${where}.",
+    AI_SETTINGS_PATH: "Настройки → Данные → Локальный ИИ (Ollama)",
+    AI_SET_HEADING: "Локальный ИИ (Ollama)",
+    AI_SET_INTRO:
+        "Необязательно. Использует модель, запущенную на вашем компьютере через Ollama, поэтому данные не покидают вашу машину. Нужен для создания карточек из заметки и для ИИ-обратной связи при вспоминании. Небольшие модели ошибаются, поэтому всё показывается вам до использования.",
+    AI_SET_URL_NAME: "Адрес Ollama",
+    AI_SET_URL_DESC: "По умолчанию: http://127.0.0.1:11434",
+    AI_SET_MODEL_NAME: "Модель",
+    AI_SET_MODEL_DESC:
+        "Название установленной модели, например llama3.1:8b или qwen2.5:7b. Кнопка «Найти модели» покажет, что установлено.",
+    AI_SET_CTX_NAME: "Размер контекста (токены)",
+    AI_SET_CTX_DESC:
+        "Сколько текста модель читает за раз. Чем больше, тем больше памяти нужно. Длинные заметки автоматически делятся на части.",
+    AI_BTN_DETECT: "Найти модели",
+    AI_NOTICE_MODELS: "Модели Ollama: ${models}",
+    AI_NOTICE_NO_MODELS:
+        "Ollama доступен, но моделей нет. Сначала установите одну, например: ollama pull llama3.1:8b",
+    AI_NOTICE_PICKED: "Выбрана модель ${model}",
+
+    // ---- Локальный ИИ: создание карточек ----
+    AI_CARDS_TITLE: "Карточки от ИИ: ${note}",
+    AI_CARDS_WORKING: "Читаю заметку… часть ${i} из ${n} (${model})",
+    AI_CARDS_CANCEL: "Отмена",
+    AI_CARDS_NONE:
+        "Модель не предложила подходящих карточек. Попробуйте модель побольше или заметку с большим количеством фактов.",
+    AI_CARDS_FOUND:
+        "Предложено карточек: ${n}. Перед вставкой снимите отметку или исправьте любую карточку.",
+    AI_CARDS_TRUNC: "Заметка длинная: обработано только первых частей: ${n}.",
+    AI_CARD_BASIC: "Вопрос-ответ",
+    AI_CARD_CLOZE: "Пропуск (cloze)",
+    AI_WARN_LONG_Q: "Длинный вопрос",
+    AI_WARN_LONG_A: "Длинный ответ: лучше разбить",
+    AI_WARN_MANY_CLOZE: "Много скрытых частей: лучше разбить",
+    AI_WARN_DUP: "Уже есть в заметке",
+    AI_CARDS_INSERT: "Вставить выбранные (${n})",
+    AI_CARDS_INSERTED: "Вставлено карточек: ${n} в заметку ${note}",
+    AI_CARDS_CLOSE: "Закрыть",
+
+    // ---- Локальный ИИ: разбор вспоминания ----
+    AI_BLURT_BUTTON: "Проверить мой ответ с помощью локального ИИ",
+    AI_BLURT_WORKING: "Спрашиваю ${model}… это может занять минуту.",
+    AI_BLURT_TITLE: "Разбор от ИИ",
+    AI_BLURT_WARNING:
+        "Написано небольшой локальной моделью, она может ошибаться. Доверяйте заметке, а не ИИ.",
+    AI_BLURT_REMEMBERED: "Вспомнено верно",
+    AI_BLURT_MISSING: "Важное, что вы не упомянули",
+    AI_BLURT_MISTAKES: "Что противоречит заметке",
+    AI_BLURT_SAID: "Вы написали: «${said}». В заметке: «${correct}».",
+    AI_BLURT_EMPTY: "ИИ не нашёл, что добавить.",
+    AI_BLURT_TRUNC: "Заметка длинная: ИИ увидел только первые ${n} символов.",
+};
