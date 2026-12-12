@@ -61,6 +61,6 @@ describe("reviewStatusLines", () => {
         const lines = reviewStatusLines(report({ waiting: 2, discarded: 1 }), true);
         expect(lines).toHaveLength(3);
         expect(lines[1]).toContain("waiting");
-        expect(lines[2]).toContain("explicitly numbered cloze");
+        expect(lines[2]).toContain("no matching Anki card");
     });
 });

@@ -57,7 +57,7 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
         "История повторений: применено повторений из Anki: ${pulled} (карточек: ${cards}); отправлено в Anki: ${pushed}.",
     ANKI_REVIEW_WAITING: "Повторений, ожидающих появления карточки в Anki: ${n}.",
     ANKI_REVIEW_DISCARDED:
-        "Отброшено повторений: ${n}. Карточки с явно пронумерованными пропусками нельзя сопоставить с карточками Anki.",
+        "Отброшено повторений: ${n}. Для этих карточек не нашлось соответствующих карточек в Anki.",
 
     // ---- Anki: уведомления и окно отчёта ----
     ANKI_NOTICE_CONNECTED: "Anki: соединение установлено (AnkiConnect API v${version})",

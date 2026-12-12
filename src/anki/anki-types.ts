@@ -40,10 +40,11 @@ export interface AnkiNoteDraft {
     syncHash: string;
     /**
      * Anki card ordinal for each Obsidian card of the question (index aligned with
-     * `question.cards`). `null` means the mapping is unknown (explicitly numbered clozes), in
-     * which case review history is not synchronised for the question.
+     * `question.cards`). A null entry means that this Obsidian sibling has no matching Anki card
+     * (for example, an unused gap in explicit cloze numbering); null for the whole array means
+     * that the mapping is unknown.
      */
-    cardOrds?: number[] | null;
+    cardOrds?: Array<number | null> | null;
     sourcePath: string;
     /** Zero based line number of the question inside the note. */
     lineNo: number;

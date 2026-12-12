@@ -7,6 +7,7 @@ import {
     existingCardKeys,
     formatCard,
     GeneratedCard,
+    hasCardCandidates,
     parseGeneratedCards,
     prepareCards,
 } from "src/ai/card-generation";
@@ -59,6 +60,30 @@ describe("parseGeneratedCards", () => {
         expect(parseGeneratedCards({ cards: [{ question: "Q", answer: "A" }] })).toEqual([
             basic("Q", "A"),
         ]);
+    });
+
+    test("accepts common small-model wrappers, aliases and case variations", () => {
+        expect(
+            parseGeneratedCards({
+                result: {
+                    flashcards: [
+                        { kind: "Q&A", Question: "  Capital of France? ", Answer: "Paris" },
+                        { type: "deletion", sentence: "The {{c1::nucleus::cell part}} stores DNA" },
+                    ],
+                },
+            }),
+        ).toEqual([
+            basic("Capital of France?", "Paris"),
+            cloze("The {{c1::nucleus::cell part}} stores DNA"),
+        ]);
+        expect(parseGeneratedCards({ front: "One?", back: "Yes" })).toEqual([basic("One?", "Yes")]);
+        expect(parseGeneratedCards([{ Question: "Q", Answer: "A" }])).toEqual([basic("Q", "A")]);
+    });
+
+    test("detects malformed card-shaped output but not a legitimate empty result", () => {
+        expect(hasCardCandidates({ cards: [{ type: "basic", front: "Q", back: "A" }] })).toBe(true);
+        expect(hasCardCandidates({ cards: [] })).toBe(false);
+        expect(hasCardCandidates({ status: "ok" })).toBe(false);
     });
 
     test("unusable entries are dropped silently", () => {

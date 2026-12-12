@@ -4,6 +4,7 @@ import {
     CardSyntax,
     existingCardKeys,
     GeneratedCard,
+    hasCardCandidates,
     parseGeneratedCards,
     prepareCards,
     PreparedCard,
@@ -49,9 +50,9 @@ export interface PipelineResult {
 /**
  * Reads a note part by part and collects flashcard suggestions.
  *
- * A part whose reply is not valid JSON is skipped (small models do this occasionally), but a
- * server problem (unreachable, HTTP error, timeout) aborts everything: retrying every part
- * against a dead server would only waste minutes.
+ * Malformed JSON or card-shaped but unusable output gets one corrective retry. A server problem
+ * (unreachable, HTTP error, timeout) aborts everything: retrying every part against a dead server
+ * would only waste minutes.
  */
 export async function generateCardsFromNote(
     chat: JsonChat,
@@ -70,14 +71,51 @@ export async function generateCardsFromNote(
         if (isCancelled?.()) break;
         onProgress?.({ done: processed, total: chunks.length });
 
+        const prompt = buildCardPrompt(chunk, options.maxCardsPerChunk);
+        const retry = async (): Promise<unknown> =>
+            chat.chatJson(
+                `${prompt.system}\n\nIMPORTANT: Your previous output was not usable. Return only non-empty flashcards in the exact JSON schema. Do not return an explanation.`,
+                `${prompt.user}\n\nReturn valid cards now. Basic: non-empty question and answer, cloze: non-empty cloze text containing {{hidden text}}. Use the exact property names from the schema.`,
+                CARD_SCHEMA,
+            );
+
+        let reply: unknown;
         try {
-            const prompt = buildCardPrompt(chunk, options.maxCardsPerChunk);
-            const reply = await chat.chatJson(prompt.system, prompt.user, CARD_SCHEMA);
-            collected.push(...parseGeneratedCards(reply));
+            reply = await chat.chatJson(prompt.system, prompt.user, CARD_SCHEMA);
         } catch (e) {
-            if (e instanceof OllamaError && e.kind === "bad-json") unreadable++;
-            else throw e;
+            if (!(e instanceof OllamaError && e.kind === "bad-json")) throw e;
+            if (isCancelled?.()) {
+                processed++;
+                break;
+            }
+            try {
+                reply = await retry();
+            } catch (retryError) {
+                if (retryError instanceof OllamaError && retryError.kind === "bad-json") {
+                    unreadable++;
+                    processed++;
+                    continue;
+                }
+                throw retryError;
+            }
         }
+
+        if (isCancelled?.()) {
+            processed++;
+            break;
+        }
+        let parsed = parseGeneratedCards(reply);
+        // JSON mode on older Ollama versions does not enforce the schema. Give a model one chance
+        // to repair card-shaped but unusable output instead of silently showing an empty result.
+        if (parsed.length === 0 && hasCardCandidates(reply) && !isCancelled?.()) {
+            try {
+                parsed = parseGeneratedCards(await retry());
+            } catch (e) {
+                if (e instanceof OllamaError && e.kind === "bad-json") unreadable++;
+                else throw e;
+            }
+        }
+        collected.push(...parsed);
         processed++;
     }
     onProgress?.({ done: processed, total: chunks.length });

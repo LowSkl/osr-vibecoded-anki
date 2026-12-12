@@ -60,7 +60,7 @@ export const EN_MESSAGES = {
         "Review history: applied ${pulled} review(s) from Anki to ${cards} card(s); sent ${pushed} review(s) to Anki.",
     ANKI_REVIEW_WAITING: "${n} review(s) are waiting for their card to appear in Anki.",
     ANKI_REVIEW_DISCARDED:
-        "${n} review(s) were dropped: explicitly numbered cloze cards cannot be matched to Anki cards.",
+        "${n} review(s) were dropped because their card has no matching Anki card.",
 
     // ---- Anki: notices and report window ----
     ANKI_NOTICE_CONNECTED: "Anki: connected (AnkiConnect API v${version})",

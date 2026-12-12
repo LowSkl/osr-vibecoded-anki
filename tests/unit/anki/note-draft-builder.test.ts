@@ -63,6 +63,22 @@ describe("buildDraft", () => {
         if (!r.ok) throw new Error("expected ok");
         expect(r.draft.fields["Text"]).toBe("The {{c1::mitochondrion}} makes {{c2::ATP}}");
         expect(r.draft.fields["Back Extra"]).toBe("");
+        expect(r.draft.cardOrds).toEqual([0, 1]);
+    });
+
+    test("explicit cloze numbering keeps ordinal mapping, including gaps", () => {
+        const r = buildDraft(
+            {
+                ...base,
+                type: "cloze",
+                clozeText: "==1;;first== and ==3;;third==",
+                clozePatterns: ["==[123;;]answer[;;hint]=="],
+            },
+            OPTS,
+        );
+        if (!r.ok) throw new Error("expected ok");
+        expect(r.draft.fields["Text"]).toBe("{{c1::first}} and {{c3::third}}");
+        expect(r.draft.cardOrds).toEqual([0, null, 2]);
     });
 
     test("unsupported cloze is reported, not thrown", () => {

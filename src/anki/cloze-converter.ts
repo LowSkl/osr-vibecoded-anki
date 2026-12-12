@@ -100,7 +100,15 @@ function escapeRegex(s: string): string {
 }
 
 export type ClozeConversion =
-    | { ok: true; text: string; clozeCount: number; explicitNumbers: boolean }
+    | {
+          ok: true;
+          text: string;
+          /** Number of sibling positions used by ClozeCraft (the highest explicit number). */
+          clozeCount: number;
+          explicitNumbers: boolean;
+          /** Obsidian card index -> Anki cloze ordinal; null marks a missing explicit number. */
+          cardOrds: Array<number | null>;
+      }
     | { ok: false; reason: "no-cloze" | "unsupported-overlap" | "mixed-numbering" | "bad-number" };
 
 interface ClozeMatch {
@@ -109,18 +117,22 @@ interface ClozeMatch {
     answer: string;
     hint: string | null;
     seq: string | null;
+    /** ClozeCraft visits patterns in settings order, not source-text order. */
+    patternOrder: number;
+    matchOrder: number;
 }
 
 export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConversion {
     const matches: ClozeMatch[] = [];
 
-    for (const pattern of patterns) {
+    for (const [patternOrder, pattern] of patterns.entries()) {
         let compiled: CompiledClozePattern;
         try {
             compiled = compileClozePattern(pattern);
         } catch {
             continue; // an invalid user pattern must not break the whole sync
         }
+        let matchOrder = 0;
         for (const m of text.matchAll(compiled.regex)) {
             matches.push({
                 start: m.index ?? 0,
@@ -128,6 +140,8 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
                 answer: m[compiled.answerGroup],
                 hint: compiled.hintGroup ? (m[compiled.hintGroup] ?? null) : null,
                 seq: compiled.seqGroup ? (m[compiled.seqGroup] ?? null) : null,
+                patternOrder,
+                matchOrder: matchOrder++,
             });
         }
     }
@@ -159,8 +173,16 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
     let out = "";
     let pos = 0;
     const ids = new Set<number>();
-    kept.forEach((m, idx) => {
-        const id = numbered > 0 ? parseInt(m.seq, 10) : idx + 1;
+    // ClozeCraft assigns implicit sequence numbers by configured-pattern order. Text is still
+    // rewritten in source order below, but the cN numbers must preserve that original ordering.
+    const implicitIds = new Map<ClozeMatch, number>();
+    if (numbered === 0) {
+        [...kept]
+            .sort((a, b) => a.patternOrder - b.patternOrder || a.matchOrder - b.matchOrder)
+            .forEach((m, index) => implicitIds.set(m, index + 1));
+    }
+    kept.forEach((m) => {
+        const id = numbered > 0 ? parseInt(m.seq, 10) : implicitIds.get(m);
         ids.add(id);
         out += text.slice(pos, m.start);
         out += `{{c${id}::${m.answer}${m.hint ? `::${m.hint}` : ""}}}`;
@@ -168,5 +190,21 @@ export function convertToAnkiCloze(text: string, patterns: string[]): ClozeConve
     });
     out += text.slice(pos);
 
-    return { ok: true, text: out, clozeCount: ids.size, explicitNumbers: numbered > 0 };
+    // ClozeCraft numbers classic clozes by their explicit sequence and creates one local
+    // sibling for every position up to the highest number. Anki uses the same numbers, with
+    // zero-based ordinals. Missing numbers have no Anki card and are marked null so reviews for
+    // those placeholder siblings are not left waiting forever.
+    const clozeCount = numbered > 0 ? Math.max(...ids) : ids.size;
+    const cardOrds = Array.from({ length: clozeCount }, (_, index) => {
+        const ord = index;
+        return numbered > 0 && !ids.has(ord + 1) ? null : ord;
+    });
+
+    return {
+        ok: true,
+        text: out,
+        clozeCount,
+        explicitNumbers: numbered > 0,
+        cardOrds,
+    };
 }

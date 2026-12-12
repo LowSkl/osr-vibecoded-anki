@@ -20,7 +20,7 @@ export interface ReviewSyncReport {
     pushedReviews: number;
     /** Reviews still queued because their card is not in Anki yet. */
     waiting: number;
-    /** Reviews dropped because the card cannot be mapped (explicitly numbered clozes). */
+    /** Reviews dropped because the local card has no matching Anki card. */
     discarded: number;
     problems: SyncProblem[];
 }

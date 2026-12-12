@@ -59,7 +59,7 @@ export interface ReviewSyncPlan {
 /**
  * Maps a pending review's (obsidianId, cardIdx) to an Anki ordinal.
  *   number    -> the ordinal
- *   null      -> the card exists locally but cannot be mapped (e.g. explicitly numbered cloze)
+ *   null      -> the card exists locally but has no corresponding Anki ordinal
  *   undefined -> the card is not known locally (deleted or not scanned)
  */
 export type OrdLookup = (obsidianId: string, cardIdx: number) => number | null | undefined;

@@ -1,3 +1,5 @@
+import { ClozeCrafter } from "clozecraft";
+
 import { compileClozePattern, convertToAnkiCloze } from "src/anki/cloze-converter";
 
 const DEFAULT = ["==[123;;]answer[;;hint]=="];
@@ -10,6 +12,7 @@ describe("convertToAnkiCloze", () => {
             text: "The first {{c1::prime minister}} was {{c2::Julia Gillard}}",
             clozeCount: 2,
             explicitNumbers: false,
+            cardOrds: [0, 1],
         });
     });
 
@@ -20,6 +23,7 @@ describe("convertToAnkiCloze", () => {
             text: "Brazilians speak {{c1::Portuguese::language}}",
             clozeCount: 1,
             explicitNumbers: false,
+            cardOrds: [0],
         });
     });
 
@@ -30,7 +34,25 @@ describe("convertToAnkiCloze", () => {
             text: "{{c1::a}} and {{c2::b}} and {{c1::c}}",
             clozeCount: 2,
             explicitNumbers: true,
+            cardOrds: [0, 1],
         });
+    });
+
+    test("explicit gaps preserve ClozeCraft sibling positions and Anki ordinals", () => {
+        const r = convertToAnkiCloze("==1;;first== and ==3;;third==", DEFAULT);
+        expect(r).toEqual({
+            ok: true,
+            text: "{{c1::first}} and {{c3::third}}",
+            clozeCount: 3,
+            explicitNumbers: true,
+            cardOrds: [0, null, 2],
+        });
+    });
+
+    test("repeated explicit numbers become one sibling card", () => {
+        const r = convertToAnkiCloze("==1;;first== and ==1;;also first==", DEFAULT);
+        expect(r.ok && r.cardOrds).toEqual([0]);
+        expect(r.ok && r.text).toBe("{{c1::first}} and {{c1::also first}}");
     });
 
     test("footnote style pattern from the docs", () => {
@@ -40,6 +62,7 @@ describe("convertToAnkiCloze", () => {
             text: "Speak {{c1::Portuguese::language}}",
             clozeCount: 1,
             explicitNumbers: true,
+            cardOrds: [0],
         });
         // hint and number are both optional
         expect(convertToAnkiCloze("Speak ==Portuguese==", [pattern])).toEqual({
@@ -47,6 +70,7 @@ describe("convertToAnkiCloze", () => {
             text: "Speak {{c1::Portuguese}}",
             clozeCount: 1,
             explicitNumbers: false,
+            cardOrds: [0],
         });
     });
 
@@ -57,8 +81,9 @@ describe("convertToAnkiCloze", () => {
         expect(r).toEqual({
             ok: true,
             text: "Brazilians speak {{c2::Portuguese::language}}",
-            clozeCount: 1,
+            clozeCount: 2,
             explicitNumbers: true,
+            cardOrds: [null, 1],
         });
     });
 
@@ -69,7 +94,27 @@ describe("convertToAnkiCloze", () => {
             text: "{{c1::one}} and {{c2::two}}",
             clozeCount: 2,
             explicitNumbers: false,
+            cardOrds: [0, 1],
         });
+    });
+
+    test("implicit ordinals follow ClozeCraft's configured pattern order", () => {
+        const patterns = ["**[123;;]answer[;;hint]**", "==[123;;]answer[;;hint]=="];
+        const source = "==textual first==, then **pattern first**";
+        const converted = convertToAnkiCloze(source, patterns);
+        const original = new ClozeCrafter(patterns).createClozeNote(source);
+
+        expect(original?.numCards).toBe(2);
+        expect(converted).toEqual({
+            ok: true,
+            text: "{{c2::textual first}}, then {{c1::pattern first}}",
+            clozeCount: 2,
+            explicitNumbers: false,
+            cardOrds: [0, 1],
+        });
+        // The first Obsidian sibling hides the bold-pattern match, and c1 must hide that same text.
+        expect(original?.getCardBack(0)).toContain("pattern first");
+        expect(converted.ok && converted.text).toContain("{{c1::pattern first}}");
     });
 
     test("no cloze found", () => {

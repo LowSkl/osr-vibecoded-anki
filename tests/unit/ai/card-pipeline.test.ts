@@ -53,15 +53,46 @@ describe("generateCardsFromNote", () => {
         expect(all.truncated).toBe(false);
     });
 
-    test("an unreadable reply skips that part only", async () => {
+    test("an unreadable reply is retried once before the part is skipped", async () => {
         const chat = new FakeChat((n) => {
             if (n === 2) throw new OllamaError("not json", "bad-json");
             return { cards: [{ type: "basic", question: `Q${n}?`, answer: "a" }] };
         });
         const result = await generateCardsFromNote(chat, NOTE, OPTIONS);
-        expect(result.unreadableParts).toBe(1);
-        expect(result.cards).toHaveLength(2);
+        expect(result.unreadableParts).toBe(0);
+        expect(result.cards).toHaveLength(3);
         expect(result.processed).toBe(3);
+        expect(chat.prompts).toHaveLength(4);
+    });
+
+    test("a card-shaped but unusable response is retried with corrective instructions", async () => {
+        const chat = new FakeChat((n) =>
+            n === 1
+                ? { cards: [{ type: "basic", question: "", answer: "" }] }
+                : {
+                      cards: [
+                          { type: "basic", question: "What makes ATP?", answer: "Mitochondria" },
+                      ],
+                  },
+        );
+        const result = await generateCardsFromNote(chat, NOTE, {
+            ...OPTIONS,
+            maxCharsPerChunk: 1000,
+            maxChunks: 1,
+        });
+        expect(chat.prompts).toHaveLength(2);
+        expect(result.cards.map((c) => c.card.front)).toEqual(["What makes ATP?"]);
+    });
+
+    test("a legitimate empty cards array is not retried", async () => {
+        const chat = new FakeChat(() => ({ cards: [] }));
+        const result = await generateCardsFromNote(chat, NOTE, {
+            ...OPTIONS,
+            maxCharsPerChunk: 1000,
+            maxChunks: 1,
+        });
+        expect(chat.prompts).toHaveLength(1);
+        expect(result.cards).toHaveLength(0);
     });
 
     test("a server failure aborts everything", async () => {

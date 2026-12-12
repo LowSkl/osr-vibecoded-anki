@@ -41,7 +41,7 @@ export type DraftResult =
 export function buildDraft(input: QuestionInput, options: DraftOptions): DraftResult {
     const media: AnkiMediaRef[] = [];
     const fields: Record<string, string> = {};
-    let cardOrds: number[] | null = input.type === "reversed" ? [0, 1] : [0];
+    let cardOrds: Array<number | null> | null = input.type === "reversed" ? [0, 1] : [0];
 
     const convert = (md: string): string => {
         const r = markdownToAnkiHtml(md);
@@ -59,11 +59,9 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
                 detail: describeClozeFailure(result.reason),
             };
         }
-        // Simplified clozes: the i-th deletion is the i-th card in both worlds. With explicit
-        // numbers the order of the plugin's cards is not guaranteed to match Anki's ordinals.
-        cardOrds = result.explicitNumbers
-            ? null
-            : Array.from({ length: result.clozeCount }, (_, i) => i);
+        // ClozeCraft creates card positions in sequence-number order, and Anki's cloze ordinal
+        // is the same number minus one. The converter marks missing explicit numbers as null.
+        cardOrds = result.cardOrds;
         fields["Text"] = convert(result.text);
         fields[CLOZE_EXTRA_FIELD] = "";
     } else {

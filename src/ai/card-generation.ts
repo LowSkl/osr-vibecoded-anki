@@ -38,7 +38,7 @@ export const MAX_TEXT_LENGTH = 600;
 const LONG_QUESTION = 200;
 const LONG_ANSWER = 200;
 const MAX_CLOZE_PARTS = 3;
-const CLOZE_MARKER = /\{\{([^{}]+)\}\}/g;
+const CLOZE_MARKER = /\{\{(?:c\d+::)?([^{}]+?)(?:::[^{}]*?)?\}\}/g;
 
 export const CARD_SCHEMA = {
     type: "object",
@@ -47,16 +47,20 @@ export const CARD_SCHEMA = {
             type: "array",
             items: {
                 type: "object",
+                additionalProperties: false,
                 properties: {
                     type: { type: "string", enum: ["basic", "cloze"] },
                     question: { type: "string" },
                     answer: { type: "string" },
                     cloze: { type: "string" },
                 },
-                required: ["type"],
+                // Requiring the payload fields prevents constrained decoders from returning
+                // otherwise-valid but unusable objects containing only `type`.
+                required: ["type", "question", "answer", "cloze"],
             },
         },
     },
+    additionalProperties: false,
     required: ["cards"],
 };
 
@@ -72,10 +76,13 @@ export function buildCardPrompt(
         "2. One fact per card. Split lists and multi-part explanations into several cards.",
         '3. A question must make sense on its own, without the note: never say "this", "the above" or "according to the text".',
         "4. Answers are short: a few words or one sentence.",
-        '5. Use type "cloze" when a sentence or definition has one key term to recall. Put the hidden part in double curly braces in the "cloze" field, e.g. "The {{mitochondrion}} produces ATP". At most 2 hidden parts per cloze.',
-        '6. Use type "basic" for question/answer pairs, with "question" and "answer".',
-        "7. Use only facts stated in the note. Do not add outside knowledge. Skip trivia, examples and filler.",
-        `8. Return at most ${maxCards} cards. If the text has nothing worth memorising, return {"cards": []}.`,
+        '5. Use type "cloze" when a sentence or definition has one key term to recall. Put the hidden text in double curly braces in "cloze", e.g. "The {{mitochondrion}} produces ATP". Use at most 2 hidden parts per card.',
+        '6. Use type "basic" for question/answer pairs. A basic card must have non-empty "question" and "answer".',
+        '7. Every card MUST contain all four keys: "type", "question", "answer", "cloze". For basic cards set "cloze" to an empty string. For cloze cards set "question" and "answer" to empty strings.',
+        "8. Write questions that test recall, not vague recognition. For stories or literary summaries, ask about characters, motivations, decisions, causes, consequences, and event order when the note states them.",
+        "9. Use only facts stated in the note. Do not add outside knowledge or invent motives. Skip trivia and filler.",
+        `10. Return at most ${maxCards} cards. If the text has nothing worth memorising, return {"cards": []}.`,
+        '11. Return exactly this JSON shape: {"cards":[{"type":"basic","question":"...","answer":"...","cloze":""}]} . No Markdown fences or commentary.',
         "Respond with JSON only.",
     ].join("\n");
     return { system, user: `Note section:\n"""\n${section}\n"""` };
@@ -85,34 +92,92 @@ function text(x: unknown): string {
     return typeof x === "string" ? x.trim() : "";
 }
 
-/** Accepts {"cards": [...]} or a bare array; silently drops anything unusable. */
+/** Accepts the documented shape plus common field aliases used by small local models. */
 export function parseGeneratedCards(raw: unknown): GeneratedCard[] {
-    const list = Array.isArray(raw)
-        ? raw
-        : isRecord(raw) && Array.isArray(raw.cards)
-          ? raw.cards
-          : [];
     const out: GeneratedCard[] = [];
 
-    for (const item of list) {
-        if (!isRecord(item)) continue;
-        const type = text(item.type).toLowerCase();
-        const question = text(item.question);
-        const answer = text(item.answer);
-        const cloze = text(item.cloze) || (type === "cloze" ? question : "");
+    for (const candidate of extractCardCandidates(raw)) {
+        if (!isRecord(candidate)) continue;
 
-        if (type === "cloze" || (cloze !== "" && question === "")) {
-            const hasMarker = new RegExp(CLOZE_MARKER.source).test(cloze);
-            if (hasMarker && cloze.length <= MAX_TEXT_LENGTH) {
-                out.push({ kind: "cloze", front: cloze, back: "" });
+        const type = firstText(
+            field(candidate, "type", "kind", "cardType", "card_type"),
+        ).toLowerCase();
+        const question = firstText(field(candidate, "question", "front", "prompt", "term", "q"));
+        const answer = firstText(field(candidate, "answer", "back", "response", "definition", "a"));
+        const cloze =
+            firstText(field(candidate, "cloze", "text", "sentence", "statement")) ||
+            (["cloze", "deletion", "cloze-deletion"].includes(type) ? question : "");
+        const hasClozeMarker = new RegExp(CLOZE_MARKER.source).test(cloze || question);
+        const isCloze =
+            ["cloze", "deletion", "cloze-deletion"].includes(type) ||
+            (type === "" && hasClozeMarker);
+
+        if (isCloze) {
+            // Some models emit Anki's own {{c1::term}} syntax instead of the simpler {{term}}.
+            const value = cloze || question;
+            if (new RegExp(CLOZE_MARKER.source).test(value) && value.length <= MAX_TEXT_LENGTH) {
+                out.push({ kind: "cloze", front: value, back: "" });
             }
-        } else if (question !== "" && answer !== "") {
+        } else if (
+            (type === "" ||
+                type === "basic" ||
+                type === "qa" ||
+                type === "q&a" ||
+                type === "question-answer" ||
+                type === "flashcard") &&
+            question !== "" &&
+            answer !== ""
+        ) {
             if (question.length <= MAX_TEXT_LENGTH && answer.length <= MAX_TEXT_LENGTH) {
                 out.push({ kind: "basic", front: question, back: answer });
             }
         }
     }
     return out;
+}
+
+/** Whether the model returned card-shaped entries that deserve one format-correction retry. */
+export function hasCardCandidates(raw: unknown): boolean {
+    return extractCardCandidates(raw).length > 0;
+}
+
+function extractCardCandidates(raw: unknown, depth = 0): unknown[] {
+    if (Array.isArray(raw)) return raw;
+    if (!isRecord(raw) || depth > 2) return [];
+
+    for (const key of ["cards", "flashcards", "suggestions", "items"]) {
+        if (Array.isArray(raw[key])) return raw[key] as unknown[];
+    }
+    for (const key of ["result", "data", "output"]) {
+        if (raw[key] !== undefined) {
+            const nested = extractCardCandidates(raw[key], depth + 1);
+            if (nested.length > 0) return nested;
+        }
+    }
+
+    // A few local models return one card object rather than wrapping it in { cards: [...] }.
+    const keys = new Set(Object.keys(raw).map((key) => key.toLowerCase()));
+    if (["question", "front", "prompt", "cloze", "sentence"].some((key) => keys.has(key))) {
+        return [raw];
+    }
+    return [];
+}
+
+function field(record: Record<string, unknown>, ...names: string[]): unknown {
+    for (const name of names) {
+        if (record[name] !== undefined) return record[name];
+    }
+    const wanted = new Set(names.map((name) => name.toLowerCase()));
+    const entry = Object.entries(record).find(([key]) => wanted.has(key.toLowerCase()));
+    return entry?.[1];
+}
+
+function firstText(...values: unknown[]): string {
+    for (const value of values) {
+        const candidate = text(value);
+        if (candidate !== "") return candidate;
+    }
+    return "";
 }
 
 /** Key used to recognise "the same card": the question, normalised. */

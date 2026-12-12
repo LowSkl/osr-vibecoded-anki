@@ -278,6 +278,22 @@ describe("runReviewSync", () => {
         expect(applied[0].ord).toBe(1);
     });
 
+    test("explicit cloze numbers map reviews to their matching Anki ordinal", async () => {
+        const clozeDraft = draft("sparse", "cloze", {
+            fields: { Text: "{{c1::first}} {{c3::third}}", "Back Extra": "", Source: "" },
+            cardOrds: [0, null, 2],
+        });
+        const { store, run, fake, cardOf } = await setup([clozeDraft]);
+        await store.addPending({ obsidianId: "sparse", cardIdx: 1, grade: 3, at: 1 });
+        await store.addPending({ obsidianId: "sparse", cardIdx: 2, grade: 4, at: 2 });
+
+        const report = await run();
+        expect(report.discarded).toBe(1);
+        expect(report.pushedReviews).toBe(1);
+        expect(fake.revlog.get(cardOf("sparse", 2))?.[0].ease).toBe(4);
+        expect((await store.load()).pending).toEqual([]);
+    });
+
     test("failing to read back pushed reviews is reported loudly", async () => {
         const fake = new FakeAnki();
         const base = new AnkiConnectClient(fake.transport);
