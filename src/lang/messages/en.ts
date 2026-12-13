@@ -323,6 +323,11 @@ export const EN_MESSAGES = {
     STUDY_POEM_NEXT: "Next line",
     STUDY_POEM_SCORE: "${correct} of ${total} lines recalled exactly.",
     STUDY_POEM_EMPTY: "This note has no lines to practise.",
+    // ---- Statistics: reviews heatmap / streak ----
+    STATS_HEATMAP_TITLE: "Review activity",
+    STATS_HEATMAP_DESC: "Reviews per day over the last 30 days",
+    STATS_HEATMAP_SERIES: "Reviews",
+    STATS_HEATMAP_SUMMARY: "Current streak: ${streak} day(s) · total reviews logged: ${total}",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

@@ -73,6 +73,7 @@ export class StatisticsPage extends SettingsPage {
     private easesChart: ChartComponent | null = null;
     private cardTypesChart: ChartComponent | null = null;
     private masteryChart: ChartComponent | null = null;
+    private heatmapChart: ChartComponent | null = null;
     private masteryDeck = "";
     private noteStatsGrid: NoteStatsComponent | null = null;
 
@@ -121,6 +122,7 @@ export class StatisticsPage extends SettingsPage {
         if (this.easesChart !== null) this.easesChart.destroy();
         if (this.cardTypesChart !== null) this.cardTypesChart.destroy();
         if (this.masteryChart !== null) this.masteryChart.destroy();
+        if (this.heatmapChart !== null) this.heatmapChart.destroy();
         if (this.noteStatsGrid !== null) this.noteStatsGrid.destroy();
 
         this.forecastChart = null;
@@ -128,6 +130,7 @@ export class StatisticsPage extends SettingsPage {
         this.easesChart = null;
         this.cardTypesChart = null;
         this.masteryChart = null;
+        this.heatmapChart = null;
         this.noteStatsGrid = null;
 
         this.containerEl.empty();
@@ -334,6 +337,52 @@ export class StatisticsPage extends SettingsPage {
                         : null,
                 );
                 this.drawMasteryTable(setting.settingEl, profile, accuracy);
+            });
+
+        // Reviews per day (last 30 days) + current streak, from the local review log
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const localKey = (d: Date) =>
+            `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        const dayMs = 86_400_000;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const perDay = new Map<string, number>();
+        for (const e of reviewLog) {
+            const d = new Date(e.at);
+            d.setHours(0, 0, 0, 0);
+            const k = localKey(d);
+            perDay.set(k, (perDay.get(k) ?? 0) + 1);
+        }
+        const heatLabels: string[] = [];
+        const heatData: number[] = [];
+        for (let i = 29; i >= 0; i--) {
+            const k = localKey(new Date(today.getTime() - i * dayMs));
+            heatLabels.push(k.slice(5));
+            heatData.push(perDay.get(k) ?? 0);
+        }
+        let streak = 0;
+        for (let i = 0; ; i++) {
+            const k = localKey(new Date(today.getTime() - i * dayMs));
+            if ((perDay.get(k) ?? 0) > 0) streak++;
+            else break;
+        }
+        new SettingGroup(this.containerEl)
+            .setHeading(msg("STATS_HEATMAP_TITLE"))
+            .addSetting((setting: Setting) => {
+                this.heatmapChart = new ChartComponent(
+                    setting.settingEl,
+                    "heatmapChart",
+                    "heatmapChartSummary",
+                    "bar",
+                    "",
+                    msg("STATS_HEATMAP_DESC"),
+                    heatLabels,
+                    heatData,
+                    msg("STATS_HEATMAP_SUMMARY", { streak, total: reviewLog.length }),
+                    msg("STATS_HEATMAP_SERIES"),
+                    t("DAYS"),
+                    t("COUNT"),
+                );
             });
 
         const noteEases = mapRecord(

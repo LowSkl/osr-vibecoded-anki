@@ -321,4 +321,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STUDY_POEM_NEXT: "Следующая строка",
     STUDY_POEM_SCORE: "Точно вспомнено строк: ${correct} из ${total}.",
     STUDY_POEM_EMPTY: "В этой заметке нет строк для тренировки.",
+    STATS_HEATMAP_TITLE: "Активность повторений",
+    STATS_HEATMAP_DESC: "Повторений в день за последние 30 дней",
+    STATS_HEATMAP_SERIES: "Повторения",
+    STATS_HEATMAP_SUMMARY: "Текущий стрик: ${streak} дн. · всего повторений в журнале: ${total}",
 };

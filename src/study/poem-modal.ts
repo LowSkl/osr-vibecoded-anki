@@ -22,9 +22,12 @@ export class PoemModal extends Modal {
         noteText: string,
     ) {
         super(app);
-        this.lines = noteText
-            .replace(/\r\n/g, "\n")
+        const body = noteText.replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---[ \t]*(\n|$)/, "");
+        this.lines = body
             .split("\n")
+            .filter((l) => !/^\s*#{1,6}\s/.test(l))
+            .filter((l) => !/^\s*#[\w/-]+\s*$/.test(l))
+            .filter((l) => !/^\s*<!--[\s\S]*?-->\s*$/.test(l))
             .map((l) => stripMarkdown(l).trim())
             .filter((l) => l.length > 0);
     }
