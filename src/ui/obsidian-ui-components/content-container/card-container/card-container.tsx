@@ -319,9 +319,7 @@ export class CardContainer {
 
             const formatted = `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 
-            this.pendingClock?.setText(
-                `Waiting for the next FSRS review step. Next card due in ${formatted} (HH:mm:ss).`,
-            );
+            this.pendingClock?.setText(msg("STUDY_PENDING_FSRS", { time: formatted }));
             this.pendingResumeTimeout = window.setTimeout(() => {
                 updatePendingClock();
             }, 1000);

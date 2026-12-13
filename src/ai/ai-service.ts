@@ -154,6 +154,11 @@ export class AiService {
         }).open();
     }
 
+    /** Stops a running background generation (called on plugin unload). */
+    cancelBackground(): void {
+        this.backgroundJob?.cancel();
+    }
+
     /** Generates cards without blocking the UI: progress lives in the status bar, ✕ cancels. */
     startBackgroundGeneration(
         file: TFile,

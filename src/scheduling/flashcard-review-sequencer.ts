@@ -14,6 +14,7 @@ import { Deck } from "src/data/data-structures/deck/deck";
 import { IDeckTreeIterator } from "src/data/data-structures/deck/deck-tree-iterator";
 import { TopicPath } from "src/data/data-structures/deck/topic-path";
 import { SRSettings } from "src/data/settings";
+import { msg } from "src/lang/messages/translate";
 import { Note } from "src/note/note";
 import { ISRAlgorithm } from "src/scheduling/algorithms/base/isr-algorithm";
 import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
@@ -446,7 +447,7 @@ export class FlashcardReviewSequencer implements IFlashcardReviewSequencer {
 
         if (cardFrontBackList.length !== question.cards.length) {
             console.warn("SR: Cards count does not match question text. Skipping redraw.");
-            new Notice("Cards count does not match cards from question text. Skipping redraw.");
+            new Notice(msg("STUDY_CARDS_MISMATCH"));
             return;
         }
         question.cards.forEach((card, i) => {

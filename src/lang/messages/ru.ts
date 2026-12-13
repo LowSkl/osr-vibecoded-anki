@@ -283,4 +283,11 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STATS_MASTERY_TABLE_MATURE: "Изученные",
     STATS_MASTERY_TABLE_COVERAGE: "Покрытие",
     STATS_MASTERY_TABLE_EASE: "Ср. лёгкость",
+    STUDY_STATUS_CARDS: " карточек к повторению",
+    STUDY_STATUS_NOTES: " заметок к повторению",
+    STUDY_STATUS_UPDATE: "Spaced Repetition: доступно обновление!",
+    STUDY_PENDING_FSRS:
+        "Ожидание следующего шага FSRS. Следующая карточка через ${time} (ЧЧ:мм:сс).",
+    STUDY_CARDS_MISMATCH:
+        "Количество карточек не совпадает с текстом вопроса. Перерисовка пропущена.",
 };

@@ -2,6 +2,7 @@ import { request } from "obsidian";
 
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
 import CounterStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/counter-statusbar-item";
@@ -116,7 +117,7 @@ export default class StatusBarManager {
                         show: false,
                         count: 0,
                         hideIcon: false,
-                        text: " card(s) due",
+                        text: msg("STUDY_STATUS_CARDS"),
                         tooltip: t("OPEN_DECK_FOR_REVIEW"),
                         tooltipPosition: "top",
                         onClick: async () => {
@@ -132,7 +133,7 @@ export default class StatusBarManager {
                     statusBarItem = new CounterStatusBarItem(this.plugin, statusBarItemType, {
                         icon: "lucide-file-clock",
                         show: false,
-                        text: " note(s) due",
+                        text: msg("STUDY_STATUS_NOTES"),
                         count: 0,
                         hideIcon: false,
                         tooltip: t("OPEN_NOTE_FOR_REVIEW"),
@@ -188,7 +189,7 @@ export default class StatusBarManager {
         );
 
         if (updateItem !== undefined) {
-            updateItem.setText("Spaced Repetition: new Update!");
+            updateItem.setText(msg("STUDY_STATUS_UPDATE"));
         }
     }
 

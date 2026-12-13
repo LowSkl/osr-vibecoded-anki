@@ -286,6 +286,13 @@ export const EN_MESSAGES = {
     STATS_MASTERY_TABLE_MATURE: "Mature",
     STATS_MASTERY_TABLE_COVERAGE: "Coverage",
     STATS_MASTERY_TABLE_EASE: "Avg ease",
+    // ---- Study: status bar / pending / notices ----
+    STUDY_STATUS_CARDS: " card(s) due",
+    STUDY_STATUS_NOTES: " note(s) due",
+    STUDY_STATUS_UPDATE: "Spaced Repetition: new Update!",
+    STUDY_PENDING_FSRS:
+        "Waiting for the next FSRS review step. Next card due in ${time} (HH:mm:ss).",
+    STUDY_CARDS_MISMATCH: "Cards count does not match cards from question text. Skipping redraw.",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

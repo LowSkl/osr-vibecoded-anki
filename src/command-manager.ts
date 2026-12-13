@@ -43,6 +43,7 @@ export class CommandManager {
      */
     public onunload() {
         this.removeCustomHotkeys();
+        this.aiService.cancelBackground();
     }
 
     /**

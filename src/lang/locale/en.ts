@@ -326,7 +326,7 @@ const en: IBaseLocale = {
 
     // settings.ts
     SETTINGS_TAB_HEADING: "Settings",
-    MAIN_SETTINGS_PAGE: "MAIN_SETTINGS",
+    MAIN_SETTINGS_PAGE: "Main",
 
     // NoteReviewQueue.ts
     NOTE_REVIEW_QUEUE_HINT:
