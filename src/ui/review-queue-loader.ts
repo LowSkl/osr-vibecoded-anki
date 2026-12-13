@@ -24,6 +24,7 @@ export class ReviewQueueLoader {
     private osrCore: OsrCore;
     private singleNote: TFile | null = null;
     private reviewMode: FlashcardReviewMode;
+    private deckTreeOverride: { full: Deck; remaining: Deck } | null = null;
 
     constructor(
         plugin: SRPlugin,
@@ -47,6 +48,11 @@ export class ReviewQueueLoader {
 
     setReviewMode(reviewMode: FlashcardReviewMode) {
         this.reviewMode = reviewMode;
+    }
+
+    /** Review a caller-built tree (e.g. a weak-deck session) instead of the whole vault. */
+    setDeckTreeOverride(full: Deck, remaining: Deck): void {
+        this.deckTreeOverride = { full, remaining };
     }
 
     public async loadReviewQueue(): Promise<IFlashcardReviewSequencer> {
@@ -74,6 +80,11 @@ export class ReviewQueueLoader {
                 this.reviewMode === FlashcardReviewMode.Cram
                     ? this.osrCore.reviewableDeckTree
                     : this.osrCore.remainingDeckTree;
+        }
+
+        if (this.deckTreeOverride !== null) {
+            deckTree = this.deckTreeOverride.full;
+            remainingDeckTree = this.deckTreeOverride.remaining;
         }
 
         const reviewSequencerData = this.getPreparedReviewSequencer(

@@ -308,4 +308,17 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     AI_ANSWER_EXPLAIN_TITLE: "Почему:",
     STATS_MASTERY_ACCURACY: "Точность, %",
     STATS_MASTERY_TABLE_ACCURACY: "Точность",
+    STUDY_CMD_WEAK: "Повторить слабые карточки (умная сессия)",
+    STUDY_WEAK_NONE:
+        "Слабых колод пока нет: сначала повторите несколько карточек, чтобы измерить точность.",
+    STUDY_CMD_POEM: "Тренажёр стихов: вспомнить заметку по строкам",
+    STUDY_POEM_TITLE: "Тренажёр стихов: ${note}",
+    STUDY_POEM_HINT:
+        "Введите следующую строку точно и нажмите Enter. Предыдущие строки остаются видимыми.",
+    STUDY_POEM_LINE: "Строка ${n}:",
+    STUDY_POEM_PLACEHOLDER: "Введите следующую строку…",
+    STUDY_POEM_CHECK: "Проверить строку",
+    STUDY_POEM_NEXT: "Следующая строка",
+    STUDY_POEM_SCORE: "Точно вспомнено строк: ${correct} из ${total}.",
+    STUDY_POEM_EMPTY: "В этой заметке нет строк для тренировки.",
 };

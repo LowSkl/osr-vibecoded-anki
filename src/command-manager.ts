@@ -9,6 +9,7 @@ import SRPlugin from "src/main";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
 import { BlurtModal } from "src/study/blurt-modal";
+import { PoemModal } from "src/study/poem-modal";
 import { UIManager, UIState } from "src/ui/ui-manager";
 import EmulatedPlatform from "src/utils/platform-detector";
 
@@ -485,6 +486,32 @@ export class CommandManager {
                 if (!checking) {
                     void this.plugin.app.vault.cachedRead(openFile).then((text: string) => {
                         new BlurtModal(this.plugin.app, openFile, text, this.aiService).open();
+                    });
+                }
+                return true;
+            },
+        });
+
+        this.plugin.addCommand({
+            id: "srs-review-weak-cards",
+            name: msg("STUDY_CMD_WEAK"),
+            callback: async () => {
+                if (!this.plugin.isInitialized) return;
+                await this.uiManager.openWeakCardsSession();
+            },
+        });
+
+        this.plugin.addCommand({
+            id: "srs-poem-active-note",
+            name: msg("STUDY_CMD_POEM"),
+            repeatable: false,
+            checkCallback: (checking: boolean) => {
+                const openFile: TFile | null = this.plugin.app.workspace.getActiveFile();
+                if (openFile === null || openFile.extension !== "md" || !this.plugin.isInitialized)
+                    return false;
+                if (!checking) {
+                    void this.plugin.app.vault.cachedRead(openFile).then((text: string) => {
+                        new PoemModal(this.plugin.app, openFile, text).open();
                     });
                 }
                 return true;

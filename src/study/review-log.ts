@@ -2,6 +2,8 @@
  * Local, capped log of graded reviews. Pure logic (unit-tested); persistence lives in
  * review-log-recorder.ts. Powers the accuracy radar and leech ("problem card") detection.
  */
+import type { Deck } from "src/data/data-structures/deck/deck";
+
 export type LogGrade = 1 | 2 | 3 | 4;
 
 export interface ReviewLogEntry {
@@ -86,5 +88,27 @@ export function leechKeys(log: ReviewLogEntry[]): Set<string> {
     for (const e of log) keys.add(e.key);
     const out = new Set<string>();
     for (const key of keys) if (leechStreak(log, key) >= LEECH_THRESHOLD) out.add(key);
+    return out;
+}
+
+/** Below this decayed accuracy a deck counts as weak. */
+export const WEAK_ACCURACY_THRESHOLD = 70;
+
+/** Weakest top-level decks (lowest decayed accuracy first), capped at maxDecks. */
+export function weakDeckNames(
+    tree: Deck,
+    log: ReviewLogEntry[],
+    now: number,
+    maxDecks = 3,
+): Set<string> {
+    const acc = accuracyByDeck(log, now);
+    const ranked = tree.subdecks
+        .map((d) => ({ name: d.deckName, a: acc.get(d.deckName) }))
+        .filter((x): x is { name: string; a: number } => x.a !== undefined)
+        .sort((x, y) => x.a - y.a);
+    const out = new Set<string>();
+    for (const r of ranked) {
+        if (r.a < WEAK_ACCURACY_THRESHOLD && out.size < maxDecks) out.add(r.name);
+    }
     return out;
 }

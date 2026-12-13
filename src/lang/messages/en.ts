@@ -311,6 +311,18 @@ export const EN_MESSAGES = {
     AI_ANSWER_EXPLAIN_TITLE: "Why:",
     STATS_MASTERY_ACCURACY: "Accuracy, %",
     STATS_MASTERY_TABLE_ACCURACY: "Accuracy",
+    // ---- Study: weak session + poem trainer ----
+    STUDY_CMD_WEAK: "Review weak cards (smart session)",
+    STUDY_WEAK_NONE: "No weak decks yet: review a few cards first so accuracy can be measured.",
+    STUDY_CMD_POEM: "Poem trainer: recall the active note line by line",
+    STUDY_POEM_TITLE: "Poem trainer: ${note}",
+    STUDY_POEM_HINT: "Type the next line exactly, then press Enter. Previous lines stay visible.",
+    STUDY_POEM_LINE: "Line ${n}:",
+    STUDY_POEM_PLACEHOLDER: "Type the next line…",
+    STUDY_POEM_CHECK: "Check line",
+    STUDY_POEM_NEXT: "Next line",
+    STUDY_POEM_SCORE: "${correct} of ${total} lines recalled exactly.",
+    STUDY_POEM_EMPTY: "This note has no lines to practise.",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;
