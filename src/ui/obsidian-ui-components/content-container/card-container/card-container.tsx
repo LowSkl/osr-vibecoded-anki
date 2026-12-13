@@ -1,7 +1,8 @@
 import "src/ui/obsidian-ui-components/content-container/card-container/card-container.css";
 import moment from "moment";
-import { App, Platform } from "obsidian";
+import { App, Notice, Platform } from "obsidian";
 
+import { AnswerReview } from "src/ai/answer-review";
 import { CardType } from "src/data/data-structures/card/questions/question";
 import { SRSettings } from "src/data/settings";
 import { t } from "src/lang/helpers";
@@ -43,6 +44,8 @@ export class CardContainer {
 
     // "Type your answer" study mode: the input of the card currently shown (null otherwise)
     private typeInEl: HTMLTextAreaElement | null = null;
+    // guards against an AI answer check finishing after the user moved to another card
+    private typeInAiToken = 0;
 
     private clozeInputs: NodeListOf<HTMLInputElement> | null = null;
     private clozeAnswers: NodeListOf<Element> | null = null;
@@ -168,6 +171,7 @@ export class CardContainer {
     }
 
     public async drawCardFront(sessionData: SessionData, settings: SRSettings) {
+        this.typeInAiToken++;
         this.toolbar.setResetButtonDisabled(true);
         // Update current deck info
         this.cardState = sessionData.cardData.currentCardState;
@@ -413,6 +417,7 @@ export class CardContainer {
         settings: SRSettings,
         determineButtonSchedule: (response: ReviewResponse) => RepItemScheduleInfo | null,
     ) {
+        this.typeInAiToken++;
         this.setCustomHotKeyState(settings.useCustomHotkeys);
         this.cardState = sessionData.cardData.currentCardState;
 
@@ -433,6 +438,9 @@ export class CardContainer {
             this.content.appendChild(hr);
             if (comparison !== null && typedAnswer !== null) {
                 this.drawTypeInResult(comparison, typedAnswer.trim() === "");
+            }
+            if (typedAnswer !== null && typedAnswer.trim() !== "" && settings.typeInAnswer) {
+                this.drawTypeInAiBox(sessionData, typedAnswer, reviewMode, settings);
             }
         } else {
             this.content.empty();
@@ -473,6 +481,81 @@ export class CardContainer {
             reviewMode === FlashcardReviewMode.Cram,
         );
         (suggested ?? this.response.againButton).buttonEl.focus();
+    }
+
+    /** Optional meaning-check of the typed answer; the literal result above stays visible. */
+    private drawTypeInAiBox(
+        sessionData: SessionData,
+        typed: string,
+        reviewMode: FlashcardReviewMode,
+        settings: SRSettings,
+    ): void {
+        const box = this.content.createDiv({ cls: "sr-typein-ai" });
+        const button = box.createEl("button", {
+            cls: "sr-typein-ai-button",
+            text: msg("AI_ANSWER_BUTTON"),
+        });
+        const question = sessionData.cardData.currentCard.front;
+        const expected = sessionData.cardData.currentCard.back;
+
+        const run = async (silent: boolean) => {
+            const ai = this.plugin.commandManager.aiService;
+            if (silent ? !ai.isConfigured() : !ai.ensureConfigured()) return;
+            const token = ++this.typeInAiToken;
+            button.disabled = true;
+            const status = box.createDiv({
+                cls: "sr-typein-ai-working",
+                text: msg("AI_ANSWER_WORKING", { model: ai.model }),
+            });
+            try {
+                const review = await ai.reviewAnswer(question, expected, typed);
+                if (token !== this.typeInAiToken) return; // another card is shown now
+                status.remove();
+                button.remove();
+                this.drawTypeInAiResult(box, review, reviewMode);
+            } catch (e) {
+                if (token !== this.typeInAiToken) return;
+                status.remove();
+                button.disabled = false;
+                new Notice(
+                    msg("AI_FAILED", { reason: e instanceof Error ? e.message : String(e) }),
+                    8000,
+                );
+            }
+        };
+        button.addEventListener("click", () => void run(false));
+        if (settings.typeInAnswerAiAuto) void run(true);
+    }
+
+    private drawTypeInAiResult(
+        box: HTMLElement,
+        review: AnswerReview,
+        reviewMode: FlashcardReviewMode,
+    ): void {
+        const key =
+            review.grade === "good"
+                ? "AI_ANSWER_GOOD"
+                : review.grade === "hard"
+                  ? "AI_ANSWER_HARD"
+                  : "AI_ANSWER_AGAIN";
+        box.createDiv({
+            cls: ["sr-typein-verdict", `sr-typein-${review.grade}`],
+            text: msg(key),
+        });
+        if (review.summary !== "") box.createDiv({ cls: "sr-typein-line", text: review.summary });
+        if (review.missing.length > 0) {
+            const line = box.createDiv({ cls: "sr-typein-line" });
+            line.createSpan({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_MISSING") });
+            line.createSpan({ cls: "sr-typein-missing", text: review.missing.join(" · ") });
+        }
+        if (review.wrong.length > 0) {
+            const line = box.createDiv({ cls: "sr-typein-line" });
+            line.createSpan({ cls: "sr-typein-label", text: msg("AI_ANSWER_WRONG_LABEL") });
+            line.createSpan({ cls: "sr-typein-missing", text: review.wrong.join(" · ") });
+        }
+        box.createDiv({ cls: "sr-typein-label", text: msg("AI_ANSWER_WARNING") });
+        // Re-suggest the grade from the AI verdict; rating is still the learner's click.
+        this.response.markSuggested(review.grade, reviewMode === FlashcardReviewMode.Cram);
     }
 
     private _keydownHandler = (e: KeyboardEvent) => {

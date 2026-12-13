@@ -233,6 +233,59 @@ export const EN_MESSAGES = {
     AI_BLURT_SAID: "You wrote: “${said}”. The note says: “${correct}”.",
     AI_BLURT_EMPTY: "The AI found nothing to add.",
     AI_BLURT_TRUNC: "The note is long: the AI only saw its first ${n} characters.",
+
+    // ---- Local AI: meaning check of a typed answer ----
+    AI_ANSWER_BUTTON: "Check meaning with AI",
+    AI_ANSWER_WORKING: "Asking ${model}…",
+    AI_ANSWER_GOOD: "✓ Correct in meaning",
+    AI_ANSWER_HARD: "~ Partly right",
+    AI_ANSWER_AGAIN: "✗ Not correct",
+    AI_ANSWER_WRONG_LABEL: "Contradicts the answer: ",
+    AI_ANSWER_WARNING: "AI judgement can be wrong; you still choose the grade.",
+    AI_ANSWER_AUTO_NAME: "Also check typed answers with AI automatically",
+    AI_ANSWER_AUTO_DESC:
+        "When on, every revealed typed answer is also judged by meaning (needs Ollama, slower). The word-by-word result stays visible and the AI button is always available either way.",
+
+    // ---- Local AI: generation setup / background ----
+    AI_KIND_LABEL: "Card kind",
+    AI_KIND_MIXED: "Q&A + cloze",
+    AI_KIND_BASIC: "Q&A only",
+    AI_KIND_CLOZE: "Cloze only",
+    AI_PROMPT_LABEL: "Extra instructions (optional)",
+    AI_PROMPT_PLACEHOLDER:
+        "e.g. ask about causes and consequences; answers under 10 words; focus on dates",
+    AI_PROMPT_NAME: "Default instructions for card generation",
+    AI_PROMPT_DESC:
+        "Added to every generation request. You can change it per run in the generator window.",
+    AI_CARDS_SETUP_HINT:
+        "The model reads the note in parts. Pick a card kind and add instructions if you want.",
+    AI_CARDS_GENERATE: "Generate here",
+    AI_CARDS_GENERATE_BG: "Generate in background",
+    AI_CARDS_RETRY: "Try again",
+    AI_CARDS_NONE_HINT:
+        "Parts processed: ${processed}; unreadable replies: ${unreadable}. Add instructions, pick a card kind, or try a larger model.",
+    AI_CARDS_SAMPLE: "What the model returned",
+    AI_BG_PROGRESS: "AI cards: part ${i}/${n}",
+    AI_BG_DONE: "AI suggested ${n} card(s) for ${note}",
+    AI_BG_BUSY: "AI card generation is already running in the background",
+
+    // ---- Statistics: mastery profile ----
+    STATS_MASTERY_TITLE: "Mastery profile",
+    STATS_MASTERY_DESC: "Coverage of each deck: how much of it you have already learned",
+    STATS_MASTERY_DECK: "Deck",
+    STATS_MASTERY_ALL: "All decks",
+    STATS_MASTERY_OTHER: "Other",
+    STATS_MASTERY_COVERAGE: "Coverage, %",
+    STATS_MASTERY_MATURE: "Mature, %",
+    STATS_MASTERY_SUMMARY: "${coverage}% covered · ${mature}% mature · ${total} cards",
+    STATS_MASTERY_EMPTY: "No cards to profile yet.",
+    STATS_MASTERY_TABLE_DECK: "Deck",
+    STATS_MASTERY_TABLE_CARDS: "Cards",
+    STATS_MASTERY_TABLE_NEW: "New",
+    STATS_MASTERY_TABLE_YOUNG: "Young",
+    STATS_MASTERY_TABLE_MATURE: "Mature",
+    STATS_MASTERY_TABLE_COVERAGE: "Coverage",
+    STATS_MASTERY_TABLE_EASE: "Avg ease",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

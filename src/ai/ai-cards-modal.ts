@@ -1,7 +1,13 @@
 import "src/ai/ai-modal.css";
 import { App, Modal, Notice, TFile } from "obsidian";
 
-import { buildInsertBlock, CardWarning, formatCard, PreparedCard } from "src/ai/card-generation";
+import {
+    buildInsertBlock,
+    CardKindPreference,
+    CardWarning,
+    formatCard,
+    PreparedCard,
+} from "src/ai/card-generation";
 import { generateCardsFromNote, PipelineOptions, PipelineResult } from "src/ai/card-pipeline";
 import { OllamaClient } from "src/ai/ollama-client";
 import { MessageKey } from "src/lang/messages/en";
@@ -15,6 +21,14 @@ export interface AiCardsModalOptions {
     pipeline: PipelineOptions;
     /** A flashcard tag to put above the cards, or null if the note already has one. */
     tagToAdd: string | null;
+    initialKind: CardKindPreference;
+    initialInstructions: string;
+    /** Run the job in the background (status-bar progress) instead of inside this modal. */
+    startBackground: (kind: CardKindPreference, extraInstructions: string) => void;
+    /** Persist the chosen kind/instructions as the new defaults. */
+    saveDefaults: (kind: CardKindPreference, extraInstructions: string) => Promise<void>;
+    /** When set (a background job finished), open straight on the result. */
+    result?: PipelineResult;
 }
 
 const WARNING_TEXT: Record<CardWarning, MessageKey> = {
@@ -36,18 +50,22 @@ interface Row {
 export class AiCardsModal extends Modal {
     private cancelled = false;
     private progress: HTMLElement | null = null;
+    private kind: CardKindPreference;
+    private instructions: string;
 
     constructor(
         app: App,
         private readonly options: AiCardsModalOptions,
     ) {
         super(app);
+        this.kind = options.initialKind;
+        this.instructions = options.initialInstructions;
     }
 
     onOpen(): void {
         this.contentEl.addClass("sr-ai");
-        this.drawWorking();
-        void this.run();
+        if (this.options.result) this.drawResult(this.options.result);
+        else this.drawSetup();
     }
 
     onClose(): void {
@@ -61,13 +79,69 @@ export class AiCardsModal extends Modal {
         });
     }
 
+    // ---- step 0: choose kind + instructions, then generate (here or in the background) ----
+
+    private drawSetup(): void {
+        const { contentEl } = this;
+        contentEl.empty();
+        this.title();
+        contentEl.createEl("p", { cls: "sr-ai-hint", text: msg("AI_CARDS_SETUP_HINT") });
+
+        const kindRow = contentEl.createDiv({ cls: "sr-ai-row" });
+        kindRow.createEl("label", { text: msg("AI_KIND_LABEL") });
+        const select = kindRow.createEl("select");
+        const kinds: [CardKindPreference, MessageKey][] = [
+            ["mixed", "AI_KIND_MIXED"],
+            ["basic", "AI_KIND_BASIC"],
+            ["cloze", "AI_KIND_CLOZE"],
+        ];
+        for (const [value, key] of kinds) {
+            const option = select.createEl("option", { text: msg(key) });
+            option.value = value;
+        }
+        select.value = this.kind;
+        select.addEventListener("change", () => (this.kind = select.value as CardKindPreference));
+
+        contentEl.createEl("label", { text: msg("AI_PROMPT_LABEL") });
+        const prompt = contentEl.createEl("textarea", {
+            cls: "sr-ai-text",
+            attr: { rows: "3", placeholder: msg("AI_PROMPT_PLACEHOLDER") },
+        });
+        prompt.value = this.instructions;
+        prompt.addEventListener("input", () => (this.instructions = prompt.value));
+
+        const row = contentEl.createDiv({ cls: "sr-ai-row" });
+        const bg = row.createEl("button", { cls: "mod-cta", text: msg("AI_CARDS_GENERATE_BG") });
+        bg.addEventListener("click", () => {
+            void this.options.saveDefaults(this.kind, this.instructions);
+            this.options.startBackground(this.kind, this.instructions);
+            this.close();
+        });
+        const here = row.createEl("button", { text: msg("AI_CARDS_GENERATE") });
+        here.addEventListener("click", () => {
+            void this.options.saveDefaults(this.kind, this.instructions);
+            this.options.pipeline = {
+                ...this.options.pipeline,
+                kind: this.kind,
+                extraInstructions: this.instructions,
+            };
+            this.cancelled = false;
+            this.drawWorking();
+            void this.run();
+        });
+        row.createEl("button", { text: msg("AI_CARDS_CANCEL") }).addEventListener("click", () =>
+            this.close(),
+        );
+    }
+
     private drawWorking(): void {
         const { contentEl } = this;
         contentEl.empty();
         this.title();
         this.progress = contentEl.createEl("p", { cls: "sr-ai-progress", text: "…" });
-        const cancel = contentEl.createEl("button", { text: msg("AI_CARDS_CANCEL") });
-        cancel.addEventListener("click", () => this.close());
+        contentEl
+            .createEl("button", { text: msg("AI_CARDS_CANCEL") })
+            .addEventListener("click", () => this.close());
     }
 
     private async run(): Promise<void> {
@@ -101,9 +175,18 @@ export class AiCardsModal extends Modal {
             cls: "sr-ai-error",
             text: msg("AI_FAILED", { reason: e instanceof Error ? e.message : String(e) }),
         });
-        contentEl
-            .createEl("button", { text: msg("AI_CARDS_CLOSE") })
-            .addEventListener("click", () => this.close());
+        this.retryAndClose();
+    }
+
+    private retryAndClose(): void {
+        const row = this.contentEl.createDiv({ cls: "sr-ai-row" });
+        row.createEl("button", { text: msg("AI_CARDS_RETRY") }).addEventListener("click", () => {
+            this.cancelled = false;
+            this.drawSetup();
+        });
+        row.createEl("button", { text: msg("AI_CARDS_CLOSE") }).addEventListener("click", () =>
+            this.close(),
+        );
     }
 
     private drawResult(result: PipelineResult): void {
@@ -113,9 +196,19 @@ export class AiCardsModal extends Modal {
 
         if (result.cards.length === 0) {
             contentEl.createEl("p", { text: msg("AI_CARDS_NONE") });
-            contentEl
-                .createEl("button", { text: msg("AI_CARDS_CLOSE") })
-                .addEventListener("click", () => this.close());
+            contentEl.createEl("p", {
+                cls: "sr-ai-hint",
+                text: msg("AI_CARDS_NONE_HINT", {
+                    processed: result.processed,
+                    unreadable: result.unreadableParts,
+                }),
+            });
+            if (result.replySample !== null) {
+                const details = contentEl.createEl("details");
+                details.createEl("summary", { text: msg("AI_CARDS_SAMPLE") });
+                details.createEl("pre", { cls: "sr-ai-sample", text: result.replySample });
+            }
+            this.retryAndClose();
             return;
         }
 
@@ -135,10 +228,7 @@ export class AiCardsModal extends Modal {
             insert.setText(msg("AI_CARDS_INSERT", { n }));
             insert.disabled = n === 0;
         };
-
-        for (const prepared of result.cards) {
-            rows.push(this.drawCard(list, prepared, refreshCount));
-        }
+        for (const prepared of result.cards) rows.push(this.drawCard(list, prepared, refreshCount));
         refreshCount();
 
         insert.addEventListener("click", () => void this.insertSelected(rows));
@@ -150,12 +240,10 @@ export class AiCardsModal extends Modal {
     private drawCard(list: HTMLElement, prepared: PreparedCard, onChange: () => void): Row {
         const card = list.createDiv({ cls: "sr-ai-card" });
         const header = card.createDiv({ cls: "sr-ai-card-header" });
-
         const checkbox = header.createEl("input", { attr: { type: "checkbox" } });
         // an existing card is probably not wanted again, but the user may overrule that
         checkbox.checked = !prepared.duplicate;
         checkbox.addEventListener("change", onChange);
-
         header.createSpan({
             cls: "sr-ai-kind",
             text: msg(prepared.card.kind === "cloze" ? "AI_CARD_CLOZE" : "AI_CARD_BASIC"),
@@ -171,7 +259,6 @@ export class AiCardsModal extends Modal {
         });
         text.value = formatted;
         text.addEventListener("input", onChange);
-
         return { checkbox, text };
     }
 

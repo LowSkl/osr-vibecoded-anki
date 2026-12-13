@@ -151,6 +151,19 @@ export class FlashcardsPage extends SettingsPage {
                     );
             })
             .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("AI_ANSWER_AUTO_NAME"))
+                    .setDesc(msg("AI_ANSWER_AUTO_DESC"))
+                    .addToggle((toggle) =>
+                        toggle
+                            .setValue(this.settingsManager.settings.typeInAnswerAiAuto)
+                            .onChange(async (value) => {
+                                this.settingsManager.settings.typeInAnswerAiAuto = value;
+                                await this.settingsManager.save();
+                            }),
+                    );
+            })
+            .addSetting((setting: Setting) => {
                 setting.setName(t("REVIEW_CARD_ORDER_WITHIN_DECK")).addDropdown((dropdown) =>
                     dropdown
                         .addOptions({

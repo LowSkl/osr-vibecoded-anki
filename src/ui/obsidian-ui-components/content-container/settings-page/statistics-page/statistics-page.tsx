@@ -5,9 +5,14 @@ import {
     BarElement,
     CategoryScale,
     Chart,
+    Filler,
     Legend,
     LinearScale,
+    LineElement,
     PieController,
+    PointElement,
+    RadarController,
+    RadialLinearScale,
     SubTitle,
     Title,
     Tooltip,
@@ -17,9 +22,15 @@ import { Setting, SettingGroup } from "obsidian";
 import h from "vhtml";
 
 import { DataManager } from "src/data/data-manager";
+import {
+    buildMasteryProfile,
+    MasteryAxis,
+    MasteryProfile,
+} from "src/data/data-structures/deck/mastery-profile";
 import { Stats } from "src/data/data-structures/deck/stats";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { RepItemState } from "src/scheduling/algorithms/base/repetition-item";
 import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
@@ -41,6 +52,11 @@ Chart.register(
     LinearScale,
     PieController,
     ArcElement,
+    RadarController,
+    RadialLinearScale,
+    PointElement,
+    LineElement,
+    Filler,
 );
 
 /**
@@ -54,6 +70,8 @@ export class StatisticsPage extends SettingsPage {
     private intervalsChart: ChartComponent | null = null;
     private easesChart: ChartComponent | null = null;
     private cardTypesChart: ChartComponent | null = null;
+    private masteryChart: ChartComponent | null = null;
+    private masteryDeck = "";
     private noteStatsGrid: NoteStatsComponent | null = null;
 
     constructor(
@@ -100,12 +118,14 @@ export class StatisticsPage extends SettingsPage {
         if (this.intervalsChart !== null) this.intervalsChart.destroy();
         if (this.easesChart !== null) this.easesChart.destroy();
         if (this.cardTypesChart !== null) this.cardTypesChart.destroy();
+        if (this.masteryChart !== null) this.masteryChart.destroy();
         if (this.noteStatsGrid !== null) this.noteStatsGrid.destroy();
 
         this.forecastChart = null;
         this.intervalsChart = null;
         this.easesChart = null;
         this.cardTypesChart = null;
+        this.masteryChart = null;
         this.noteStatsGrid = null;
 
         this.containerEl.empty();
@@ -259,6 +279,55 @@ export class StatisticsPage extends SettingsPage {
                 );
             });
 
+        // Mastery profile (radar): coverage per subdeck of the chosen deck
+        const tree = this.dataManager.osrCore.reviewableDeckTree;
+        const root =
+            this.masteryDeck === ""
+                ? tree
+                : (tree.subdecks.find((d) => d.deckName === this.masteryDeck) ?? tree);
+        const profile = buildMasteryProfile(root, msg("STATS_MASTERY_OTHER"));
+
+        new SettingGroup(this.containerEl)
+            .setHeading(msg("STATS_MASTERY_TITLE"))
+            .addSetting((setting: Setting) => {
+                setting.setName(msg("STATS_MASTERY_DECK")).addDropdown((el) => {
+                    el.addOption("", msg("STATS_MASTERY_ALL"));
+                    for (const d of tree.subdecks) el.addOption(d.deckName, d.deckName);
+                    el.setValue(this.masteryDeck);
+                    el.onChange((v) => {
+                        this.masteryDeck = v;
+                        this.render();
+                    });
+                });
+            })
+            .addSetting((setting: Setting) => {
+                if (profile.total.total === 0) {
+                    setting.setDesc(msg("STATS_MASTERY_EMPTY"));
+                    return;
+                }
+                this.masteryChart = new ChartComponent(
+                    setting.settingEl,
+                    "masteryChart",
+                    "masteryChartSummary",
+                    "radar",
+                    "",
+                    msg("STATS_MASTERY_DESC"),
+                    profile.axes.map((a) => a.name),
+                    profile.axes.map((a) => Math.round(a.coverage)),
+                    msg("STATS_MASTERY_SUMMARY", {
+                        coverage: Math.round(profile.total.coverage),
+                        mature: Math.round(profile.total.matureShare),
+                        total: profile.total.total,
+                    }),
+                    msg("STATS_MASTERY_COVERAGE"),
+                    "",
+                    "",
+                    msg("STATS_MASTERY_MATURE"),
+                    profile.axes.map((a) => Math.round(a.matureShare)),
+                );
+                this.drawMasteryTable(setting.settingEl, profile);
+            });
+
         const noteEases = mapRecord(
             SRAlgorithm.getInstance().noteStats().dict,
             (key: string, value: number): [string, number] => {
@@ -269,5 +338,53 @@ export class StatisticsPage extends SettingsPage {
         new SettingGroup(this.containerEl).setHeading(t("NOTES")).addSetting((setting: Setting) => {
             this.noteStatsGrid = new NoteStatsComponent(setting.settingEl, noteEases);
         });
+    }
+
+    private drawMasteryTable(parent: HTMLElement, profile: MasteryProfile): void {
+        const wrap = parent.createDiv({ cls: "sr-mastery-table" });
+        const cols: [string, (a: MasteryAxis) => number | string][] = [
+            [msg("STATS_MASTERY_TABLE_DECK"), (a) => a.name],
+            [msg("STATS_MASTERY_TABLE_CARDS"), (a) => a.total],
+            [msg("STATS_MASTERY_TABLE_NEW"), (a) => a.newCount],
+            [msg("STATS_MASTERY_TABLE_YOUNG"), (a) => a.youngCount],
+            [msg("STATS_MASTERY_TABLE_MATURE"), (a) => a.matureCount],
+            [msg("STATS_MASTERY_TABLE_COVERAGE"), (a) => Math.round(a.coverage)],
+            [msg("STATS_MASTERY_TABLE_EASE"), (a) => Math.round(a.averageEase)],
+        ];
+        let sortIdx = 5; // weakest coverage first
+        let asc = true;
+        const draw = () => {
+            wrap.empty();
+            const table = wrap.createEl("table");
+            const head = table.createEl("thead").createEl("tr");
+            cols.forEach(([label], i) => {
+                const th = head.createEl("th", {
+                    text: label + (i === sortIdx ? (asc ? " ▲" : " ▼") : ""),
+                });
+                th.addEventListener("click", () => {
+                    if (sortIdx === i) asc = !asc;
+                    else {
+                        sortIdx = i;
+                        asc = true;
+                    }
+                    draw();
+                });
+            });
+            const body = table.createEl("tbody");
+            const rows = [...profile.axes].sort((a, b) => {
+                const va = cols[sortIdx][1](a);
+                const vb = cols[sortIdx][1](b);
+                const cmp =
+                    typeof va === "number" && typeof vb === "number"
+                        ? va - vb
+                        : String(va).localeCompare(String(vb));
+                return asc ? cmp : -cmp;
+            });
+            for (const a of rows) {
+                const tr = body.createEl("tr");
+                for (const [, get] of cols) tr.createEl("td", { text: String(get(a)) });
+            }
+        };
+        draw();
     }
 }

@@ -1,4 +1,4 @@
-import { Chart, ChartTypeRegistry } from "chart.js";
+import { Chart, ChartDataset, ChartTypeRegistry } from "chart.js";
 
 import SettingsItemOverrideComponent from "src/ui/obsidian-ui-components/content-container/settings-page/statistics-page/settings-item-override-component";
 
@@ -27,6 +27,8 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
         seriesTitle = "",
         xAxisTitle = "",
         yAxisTitle = "",
+        secondSeriesTitle = "",
+        secondSeriesData: number[] | null = null,
     ) {
         super(parentContainerEl);
         this.containerEl.addClass("sr-chart-container");
@@ -40,10 +42,26 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
         const style = getComputedStyle(activeDocument.body);
         const textColor = style.getPropertyValue("--text-normal");
 
-        let scales = {};
-        let backgroundColor = ["#2196f3"];
+        const isRadar = type === "radar";
+        const gridColor =
+            style.getPropertyValue("--background-modifier-border").trim() ||
+            "rgba(128,128,128,0.3)";
 
-        if (type !== "pie") {
+        let scales = {};
+        let backgroundColor: string | string[] = ["#2196f3"];
+
+        if (isRadar) {
+            scales = {
+                r: {
+                    min: 0,
+                    max: 100,
+                    ticks: { stepSize: 25, color: textColor, backdropColor: "transparent" },
+                    grid: { color: gridColor },
+                    angleLines: { color: gridColor },
+                    pointLabels: { color: textColor, font: { size: 11 } },
+                },
+            };
+        } else if (type !== "pie") {
             scales = {
                 x: {
                     title: {
@@ -66,18 +84,45 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
 
         const shouldFilter = canvasId === "forecastChart" || canvasId === "intervalsChart";
 
+        const datasets: ChartDataset[] = isRadar
+            ? [
+                  {
+                      label: seriesTitle,
+                      data,
+                      backgroundColor: "rgba(33,150,243,0.25)",
+                      borderColor: "#2196f3",
+                      pointBackgroundColor: "#2196f3",
+                      borderWidth: 2,
+                      fill: true,
+                  },
+                  ...(secondSeriesData !== null
+                      ? [
+                            {
+                                label: secondSeriesTitle,
+                                data: secondSeriesData,
+                                backgroundColor: "rgba(76,175,80,0.15)",
+                                borderColor: "#4caf50",
+                                pointBackgroundColor: "#4caf50",
+                                borderWidth: 2,
+                                fill: true,
+                            },
+                        ]
+                      : []),
+              ]
+            : [
+                  {
+                      label: seriesTitle,
+                      backgroundColor,
+                      data: shouldFilter ? data.slice(0, 31) : data,
+                      borderRadius: 4,
+                  },
+              ];
+
         const statsChart = new Chart(activeDocument.getElementById(canvasId) as HTMLCanvasElement, {
             type,
             data: {
                 labels: shouldFilter ? labels.slice(0, 31) : labels,
-                datasets: [
-                    {
-                        label: seriesTitle,
-                        backgroundColor,
-                        data: shouldFilter ? data.slice(0, 31) : data,
-                        borderRadius: 4,
-                    },
-                ],
+                datasets,
             },
             options: {
                 scales,
@@ -101,10 +146,12 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
                         padding: { top: 0, bottom: 24 },
                     },
                     legend: {
-                        display: false,
+                        display: isRadar,
+                        position: "bottom",
+                        labels: { color: textColor },
                     },
                 },
-                aspectRatio: 2,
+                aspectRatio: isRadar ? 1.4 : 2,
                 responsive: true,
                 animation: {
                     duration: 0,

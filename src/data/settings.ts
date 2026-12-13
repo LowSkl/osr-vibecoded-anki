@@ -1,3 +1,4 @@
+import { CardKindPreference } from "src/ai/card-generation";
 import { StorageType } from "src/data/data-store/base/data-store";
 import { t } from "src/lang/helpers";
 import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
@@ -100,11 +101,14 @@ export interface SRSettings {
 
     // study modes
     typeInAnswer: boolean;
+    typeInAnswerAiAuto: boolean;
 
     // local AI (Ollama)
     ollamaUrl: string;
     ollamaModel: string;
     ollamaNumCtx: number;
+    aiCardPrompt: string;
+    aiCardKind: CardKindPreference;
 
     // logging
     showSchedulingDebugMessages: boolean;
@@ -209,11 +213,14 @@ export const DEFAULT_SETTINGS: SRSettings = {
 
     // study modes
     typeInAnswer: false,
+    typeInAnswerAiAuto: false,
 
     // local AI (Ollama)
     ollamaUrl: "http://127.0.0.1:11434",
     ollamaModel: "",
     ollamaNumCtx: 8192,
+    aiCardPrompt: "",
+    aiCardKind: "mixed",
 
     // logging
     showSchedulingDebugMessages: false,
@@ -323,6 +330,18 @@ export function upgradeSettings(settings: SRSettings) {
         settings.reviewReminderBounceDock === undefined
     ) {
         settings.reviewReminderBounceDock = DEFAULT_SETTINGS.reviewReminderBounceDock;
+    }
+
+    if (settings.typeInAnswerAiAuto === null || settings.typeInAnswerAiAuto === undefined) {
+        settings.typeInAnswerAiAuto = DEFAULT_SETTINGS.typeInAnswerAiAuto;
+    }
+
+    if (settings.aiCardPrompt === null || settings.aiCardPrompt === undefined) {
+        settings.aiCardPrompt = DEFAULT_SETTINGS.aiCardPrompt;
+    }
+
+    if (!["mixed", "basic", "cloze"].includes(settings.aiCardKind)) {
+        settings.aiCardKind = DEFAULT_SETTINGS.aiCardKind;
     }
 }
 

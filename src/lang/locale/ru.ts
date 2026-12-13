@@ -37,7 +37,6 @@ const ru: IBaseLocale = {
     CURRENT_EASE_HELP_TEXT: "Текущий прогресс: ",
     CURRENT_INTERVAL_HELP_TEXT: "Текущий интервал: ",
     CARD_GENERATED_FROM: "Сгенерированно из: ${notePath}",
-    VIEW_CARD_INFO: "View Card Info",
 
     // main.ts
     OPEN_NOTE_FOR_REVIEW: "Открыть заметку для изучения",
@@ -71,8 +70,6 @@ const ru: IBaseLocale = {
     GROUP_TAGS_FOLDERS: "Tags & Folders",
     GROUP_FLASHCARD_REVIEW: "Flashcard Review",
     GROUP_FLASHCARD_SEPARATORS: "Flashcard Separators",
-    GROUP_DATA_STORAGE: "Storage of Scheduling Data",
-    GROUP_DATA_STORAGE_DESC: "Choose where to store the scheduling data",
     GROUP_FLASHCARDS_NOTES: "Flashcards & Notes",
     GROUP_CONTRIBUTING: "Contributing",
     CHECK_WIKI: 'Для дополнительной информации посетите: <a href="${wikiUrl}">wiki</a>.',
@@ -218,16 +215,6 @@ const ru: IBaseLocale = {
     SCHEDULING: "Scheduling",
     EXPERIMENTAL: "Experimental",
     HELP: "Help",
-    STORE_IN_NOTES: "In the notes",
-    DELETE_SCHEDULING_DATA_ALL: "Delete Scheduling Data",
-    DELETE_SCHEDULING_DATA_ALL_DESC: "Delete scheduling data from all notes and flashcards.",
-    DELETE: "Delete",
-    CONFIRM_SCHEDULING_DATA_ALL_DELETION:
-        "Are you sure you want to delete all scheduling data from your notes and flashcards? This action cannot be undone.",
-    CONFIRM: "Confirm",
-    SCHEDULING_DATA_ALL_DELETION_IN_PROGRESS: "Scheduling data deletion in progress...",
-    SCHEDULING_DATA_HAS_BEEN_DELETED:
-        "Scheduling data has been deleted from all notes and flashcards.",
 
     // sidebar.ts
     NOTES_REVIEW_QUEUE: "Очередь заметок на повторение",
@@ -293,11 +280,52 @@ const ru: IBaseLocale = {
     // Settings > main-page
     INFO: "Info",
     // Card responses
-    AGAIN: "Again",
     // Settings > info
     CHECK_ROADMAP: 'Check out the <a href="${roadMapUrl}">roadmap</a> for upcoming features.',
     CHECK_DEV_NEWS:
         'Check out the <a href="${devNewsUrl}">dev news</a> for the latest development news.',
+    DATA_PAGE_NAME: "Данные",
+    GROUP_DATA_STORAGE: "Хранение данных планирования",
+    GROUP_DATA_STORAGE_DESC: "Выберите, где хранить данные планирования",
+    STORE_IN_NOTES: "В заметках",
+    CONFIRM: "Подтвердить",
+    DELETE: "Удалить",
+    DELETE_SCHEDULING_DATA_ALL: "Удалить данные планирования",
+    DELETE_SCHEDULING_DATA_ALL_DESC: "Удалить данные планирования из всех заметок и карточек.",
+    CONFIRM_SCHEDULING_DATA_ALL_DELETION:
+        "Вы уверены, что хотите удалить все данные планирования из заметок и карточек? Это действие нельзя отменить.",
+    SCHEDULING_DATA_ALL_DELETION_IN_PROGRESS: "Идёт удаление данных планирования...",
+    SCHEDULING_DATA_HAS_BEEN_DELETED: "Данные планирования удалены из всех заметок и карточек.",
+    USE_CALLOUTS_FOR_SCHEDULING_COMMENTS: "Использовать выноски для комментариев планирования",
+    USE_CALLOUTS_FOR_SCHEDULING_COMMENTS_DESC:
+        "Комментарии планирования прячутся в служебную выноску sr, которая в редакторе выглядит как пустая строка.",
+    MIGRATE_SCHEDULING_COMMENTS_TO_CALLOUT: "Перенести комментарии планирования в выноску sr",
+    MIGRATE_SCHEDULING_COMMENTS_TO_CALLOUT_DESC:
+        "Перенос помещает комментарии планирования в служебную выноску sr, которая их скрывает.",
+    MIGRATE_SCHEDULING_COMMENTS_TO_CALLOUT_BUTTON: "Перенести",
+    CONFIRM_MIGRATE_SCHEDULING_COMMENTS_TO_CALLOUT:
+        "Перенос изменит все ваши карточки. Сначала сделайте резервную копию на случай отката или ошибки. Перенести комментарии планирования в выноски sr?",
+    MIGRATING_SCHEDULING_COMMENTS_TO_CALLOUT: "Переношу комментарии планирования в выноски sr...",
+    DELETE_TAGS_WHEN_DELETING_SCHEDULING_DATA: "Удалять теги при удалении данных планирования",
+    DELETE_TAGS_WHEN_DELETING_SCHEDULING_DATA_DESC: "Вместе с данными планирования удалять и теги.",
+    DELETE_SCHEDULING_DATA_IN_NOTES: "Удалить данные планирования в заметках",
+    DELETE_SCHEDULING_DATA_IN_NOTES_DESC: "Удалить данные планирования из всех заметок.",
+    DELETE_SCHEDULING_DATA_IN_CARDS: "Удалить данные планирования в карточках",
+    DELETE_SCHEDULING_DATA_IN_CARDS_DESC: "Удалить данные планирования из всех карточек.",
+    CONFIRM_SCHEDULING_DATA_IN_NOTES_DELETION:
+        "Вы уверены, что хотите удалить все данные планирования из заметок? Это действие нельзя отменить.",
+    CONFIRM_SCHEDULING_DATA_IN_CARDS_DELETION:
+        "Вы уверены, что хотите удалить все данные планирования из карточек? Это действие нельзя отменить.",
+    SCHEDULING_DATA_IN_NOTES_DELETION_IN_PROGRESS: "Идёт удаление данных планирования...",
+    SCHEDULING_DATA_IN_CARDS_DELETION_IN_PROGRESS: "Идёт удаление данных планирования...",
+    GROUP_RESET_SETTINGS: "Сброс настроек",
+    GROUP_RESET_SETTINGS_DESC: "Вернуть все настройки к значениям по умолчанию",
+    RESET_SETTINGS: "Сбросить настройки",
+    CONFIRM_RESET_SETTINGS:
+        "Вы уверены, что хотите сбросить все настройки к значениям по умолчанию?",
+    RESET_SETTINGS_CONFIRMATION: "Сбрасываю все настройки к значениям по умолчанию...",
+    VIEW_CARD_INFO: "Информация о карточке",
+    AGAIN: "Снова",
 };
 
 export default ru;

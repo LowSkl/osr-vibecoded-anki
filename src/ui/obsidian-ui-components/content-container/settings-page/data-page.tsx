@@ -523,6 +523,19 @@ export class DataPage extends SettingsPage {
                 ),
             )
             .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("AI_PROMPT_NAME"))
+                    .setDesc(msg("AI_PROMPT_DESC"))
+                    .addTextArea((text) => {
+                        text.setValue(settings.aiCardPrompt).onChange(async (value) => {
+                            settings.aiCardPrompt = value;
+                            await this.settingsManager.save();
+                        });
+                        text.inputEl.rows = 3;
+                        text.inputEl.setCssProps({ width: "100%" });
+                    });
+            })
+            .addSetting((setting: Setting) => {
                 setting.addButton((button) =>
                     button.setButtonText(msg("AI_BTN_DETECT")).onClick(async () => {
                         await ai.detectModels();

@@ -34,6 +34,9 @@ export interface CardSyntax {
     clozePattern: string;
 }
 
+/** Which card kinds the generator should produce. */
+export type CardKindPreference = "mixed" | "basic" | "cloze";
+
 export const MAX_TEXT_LENGTH = 600;
 const LONG_QUESTION = 200;
 const LONG_ANSWER = 200;
@@ -67,7 +70,23 @@ export const CARD_SCHEMA = {
 export function buildCardPrompt(
     section: string,
     maxCards: number,
+    extraInstructions = "",
+    kind: CardKindPreference = "mixed",
 ): { system: string; user: string } {
+    const kindRules =
+        kind === "basic"
+            ? [
+                  '5. Use ONLY type "basic": every card needs a non-empty "question" and "answer". Set "cloze" to an empty string.',
+              ]
+            : kind === "cloze"
+              ? [
+                    '5. Use ONLY type "cloze": put the sentence in "cloze" with the key term in double curly braces, e.g. "The {{mitochondrion}} produces ATP". At most 2 hidden parts per card. Set "question" and "answer" to empty strings.',
+                ]
+              : [
+                    '5. Use type "cloze" when a sentence or definition has one key term to recall. Put the hidden text in double curly braces in "cloze", e.g. "The {{mitochondrion}} produces ATP". Use at most 2 hidden parts per card.',
+                    '6. Use type "basic" for question/answer pairs. A basic card must have non-empty "question" and "answer".',
+                ];
+
     const system = [
         "You are an expert at writing spaced-repetition flashcards from study notes.",
         "",
@@ -76,13 +95,21 @@ export function buildCardPrompt(
         "2. One fact per card. Split lists and multi-part explanations into several cards.",
         '3. A question must make sense on its own, without the note: never say "this", "the above" or "according to the text".',
         "4. Answers are short: a few words or one sentence.",
-        '5. Use type "cloze" when a sentence or definition has one key term to recall. Put the hidden text in double curly braces in "cloze", e.g. "The {{mitochondrion}} produces ATP". Use at most 2 hidden parts per card.',
-        '6. Use type "basic" for question/answer pairs. A basic card must have non-empty "question" and "answer".',
-        '7. Every card MUST contain all four keys: "type", "question", "answer", "cloze". For basic cards set "cloze" to an empty string. For cloze cards set "question" and "answer" to empty strings.',
+        ...kindRules,
+        '7. Every card MUST contain all four keys: "type", "question", "answer", "cloze". Unused fields are empty strings.',
         "8. Write questions that test recall, not vague recognition. For stories or literary summaries, ask about characters, motivations, decisions, causes, consequences, and event order when the note states them.",
         "9. Use only facts stated in the note. Do not add outside knowledge or invent motives. Skip trivia and filler.",
         `10. Return at most ${maxCards} cards. If the text has nothing worth memorising, return {"cards": []}.`,
         '11. Return exactly this JSON shape: {"cards":[{"type":"basic","question":"...","answer":"...","cloze":""}]} . No Markdown fences or commentary.',
+        ...(extraInstructions.trim() !== ""
+            ? [
+                  "",
+                  "Additional instructions from the user (apply them to the CONTENT of the cards; they must not change the JSON format):",
+                  '"""',
+                  extraInstructions.trim(),
+                  '"""',
+              ]
+            : []),
         "Respond with JSON only.",
     ].join("\n");
     return { system, user: `Note section:\n"""\n${section}\n"""` };

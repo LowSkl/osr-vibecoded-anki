@@ -231,4 +231,56 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     AI_BLURT_SAID: "Вы написали: «${said}». В заметке: «${correct}».",
     AI_BLURT_EMPTY: "ИИ не нашёл, что добавить.",
     AI_BLURT_TRUNC: "Заметка длинная: ИИ увидел только первые ${n} символов.",
+
+    // ---- Локальный ИИ: проверка введённого ответа по смыслу ----
+    AI_ANSWER_BUTTON: "Проверить по смыслу (ИИ)",
+    AI_ANSWER_WORKING: "Спрашиваю ${model}…",
+    AI_ANSWER_GOOD: "✓ Верно по смыслу",
+    AI_ANSWER_HARD: "~ Частично верно",
+    AI_ANSWER_AGAIN: "✗ Неверно",
+    AI_ANSWER_WRONG_LABEL: "Противоречит ответу: ",
+    AI_ANSWER_WARNING: "Оценка ИИ может ошибаться; оценку всё равно ставите вы.",
+    AI_ANSWER_AUTO_NAME: "Автоматически проверять введённый ответ ИИ",
+    AI_ANSWER_AUTO_DESC:
+        "Если включено, каждый показанный ответ дополнительно оценивается по смыслу (нужен Ollama, медленнее). Пословный результат остаётся видимым, а кнопка ИИ доступна в любом случае.",
+
+    // ---- Локальный ИИ: настройка и фон генерации ----
+    AI_KIND_LABEL: "Тип карточек",
+    AI_KIND_MIXED: "Вопрос-ответ + пропуски",
+    AI_KIND_BASIC: "Только вопрос-ответ",
+    AI_KIND_CLOZE: "Только пропуски",
+    AI_PROMPT_LABEL: "Дополнительные инструкции (необязательно)",
+    AI_PROMPT_PLACEHOLDER:
+        "например: спрашивай о причинах и последствиях; ответы до 10 слов; упор на даты",
+    AI_PROMPT_NAME: "Инструкции по умолчанию для генерации карточек",
+    AI_PROMPT_DESC: "Добавляются к каждому запросу генерации. Можно изменить в окне генератора.",
+    AI_CARDS_SETUP_HINT:
+        "Модель читает заметку по частям. Выберите тип карточек и при желании добавьте инструкции.",
+    AI_CARDS_GENERATE: "Сгенерировать здесь",
+    AI_CARDS_GENERATE_BG: "Сгенерировать в фоне",
+    AI_CARDS_RETRY: "Попробовать снова",
+    AI_CARDS_NONE_HINT:
+        "Обработано частей: ${processed}; нечитаемых ответов: ${unreadable}. Добавьте инструкции, выберите тип карточек или возьмите модель побольше.",
+    AI_CARDS_SAMPLE: "Что вернула модель",
+    AI_BG_PROGRESS: "ИИ-карточки: часть ${i}/${n}",
+    AI_BG_DONE: "ИИ предложил карточек: ${n} для ${note}",
+    AI_BG_BUSY: "Генерация карточек ИИ уже выполняется в фоне",
+
+    // ---- Статистика: профиль освоенности ----
+    STATS_MASTERY_TITLE: "Профиль освоенности",
+    STATS_MASTERY_DESC: "Покрытие каждой колоды: какая часть уже изучена",
+    STATS_MASTERY_DECK: "Колода",
+    STATS_MASTERY_ALL: "Все колоды",
+    STATS_MASTERY_OTHER: "Прочее",
+    STATS_MASTERY_COVERAGE: "Покрытие, %",
+    STATS_MASTERY_MATURE: "Изучено, %",
+    STATS_MASTERY_SUMMARY: "покрыто ${coverage}% · изучено ${mature}% · карточек: ${total}",
+    STATS_MASTERY_EMPTY: "Пока нет карточек для профиля.",
+    STATS_MASTERY_TABLE_DECK: "Колода",
+    STATS_MASTERY_TABLE_CARDS: "Карточек",
+    STATS_MASTERY_TABLE_NEW: "Новые",
+    STATS_MASTERY_TABLE_YOUNG: "Молодые",
+    STATS_MASTERY_TABLE_MATURE: "Изученные",
+    STATS_MASTERY_TABLE_COVERAGE: "Покрытие",
+    STATS_MASTERY_TABLE_EASE: "Ср. лёгкость",
 };

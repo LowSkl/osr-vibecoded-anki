@@ -1,6 +1,7 @@
 import {
     buildCardPrompt,
     CARD_SCHEMA,
+    CardKindPreference,
     CardSyntax,
     existingCardKeys,
     GeneratedCard,
@@ -24,6 +25,10 @@ export interface PipelineOptions {
     maxChunks: number;
     maxCardsPerChunk: number;
     syntax: CardSyntax;
+    /** Which card kinds to keep; "mixed" (the default) keeps both. */
+    kind?: CardKindPreference;
+    /** User instructions appended to every prompt. */
+    extraInstructions?: string;
 }
 
 export const DEFAULT_PIPELINE = {
@@ -45,6 +50,8 @@ export interface PipelineResult {
     processed: number;
     /** Parts whose answer could not be read; the others are still returned. */
     unreadableParts: number;
+    /** First raw reply (truncated), shown when nothing usable came back, for diagnostics. */
+    replySample: string | null;
 }
 
 /**
@@ -66,12 +73,18 @@ export async function generateCardsFromNote(
     const collected: GeneratedCard[] = [];
     let unreadable = 0;
     let processed = 0;
+    let replySample: string | null = null;
 
     for (const chunk of chunks) {
         if (isCancelled?.()) break;
         onProgress?.({ done: processed, total: chunks.length });
 
-        const prompt = buildCardPrompt(chunk, options.maxCardsPerChunk);
+        const prompt = buildCardPrompt(
+            chunk,
+            options.maxCardsPerChunk,
+            options.extraInstructions ?? "",
+            options.kind ?? "mixed",
+        );
         const retry = async (): Promise<unknown> =>
             chat.chatJson(
                 `${prompt.system}\n\nIMPORTANT: Your previous output was not usable. Return only non-empty flashcards in the exact JSON schema. Do not return an explanation.`,
@@ -115,6 +128,9 @@ export async function generateCardsFromNote(
                 else throw e;
             }
         }
+        if (replySample === null) replySample = sampleOf(reply);
+        const kind = options.kind ?? "mixed";
+        if (kind !== "mixed") parsed = parsed.filter((c) => c.kind === kind);
         collected.push(...parsed);
         processed++;
     }
@@ -125,5 +141,11 @@ export async function generateCardsFromNote(
         truncated: allChunks.length > options.maxChunks,
         processed,
         unreadableParts: unreadable,
+        replySample,
     };
+}
+
+function sampleOf(reply: unknown): string {
+    const text = typeof reply === "string" ? reply : JSON.stringify(reply);
+    return (text ?? "").slice(0, 400);
 }

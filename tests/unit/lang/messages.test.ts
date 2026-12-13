@@ -26,7 +26,7 @@ describe("message catalogues", () => {
     });
 
     test("keys are unique per namespace prefix and do not collide with core locale keys", () => {
-        expect(keys.every((key) => /^(ANKI|STUDY|AI)_[A-Z0-9_]+$/.test(key))).toBe(true);
+        expect(keys.every((key) => /^(ANKI|STUDY|AI|STATS)_[A-Z0-9_]+$/.test(key))).toBe(true);
     });
 });
 

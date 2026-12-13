@@ -145,6 +145,12 @@ describe("generateCardsFromNote", () => {
         const chat = new FakeChat(() => ({ cards: [] }));
         const result = await generateCardsFromNote(chat, "---\na: b\n---\n", OPTIONS);
         expect(chat.prompts).toHaveLength(0);
-        expect(result).toEqual({ cards: [], truncated: false, processed: 0, unreadableParts: 0 });
+        expect(result).toEqual({
+            cards: [],
+            truncated: false,
+            processed: 0,
+            unreadableParts: 0,
+            replySample: null,
+        });
     });
 });

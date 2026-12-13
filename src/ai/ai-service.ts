@@ -2,14 +2,25 @@ import { Notice, requestUrl, TFile } from "obsidian";
 
 import { AiCardsModal } from "src/ai/ai-cards-modal";
 import {
+    ANSWER_REVIEW_SCHEMA,
+    AnswerReview,
+    buildAnswerReviewPrompt,
+    parseAnswerReview,
+} from "src/ai/answer-review";
+import {
     BLURT_REVIEW_SCHEMA,
     BlurtReview,
     buildBlurtReviewPrompt,
     parseBlurtReview,
 } from "src/ai/blurt-review";
-import { CardSyntax } from "src/ai/card-generation";
-import { DEFAULT_PIPELINE, PipelineOptions } from "src/ai/card-pipeline";
-import { DEFAULT_NUM_CTX, OllamaClient, OllamaTransport } from "src/ai/ollama-client";
+import { CardKindPreference, CardSyntax } from "src/ai/card-generation";
+import {
+    DEFAULT_PIPELINE,
+    generateCardsFromNote,
+    PipelineOptions,
+    PipelineResult,
+} from "src/ai/card-pipeline";
+import { DEFAULT_NUM_CTX, OllamaClient, OllamaError, OllamaTransport } from "src/ai/ollama-client";
 import { TopicPath } from "src/data/data-structures/deck/topic-path";
 import { SRSettings } from "src/data/settings";
 import { msg } from "src/lang/messages/translate";
@@ -40,6 +51,8 @@ export interface RecallReview {
  * chunking) lives in pure modules with unit tests; this file only connects them to the plugin.
  */
 export class AiService {
+    private backgroundJob: { cancel: () => void } | null = null;
+
     constructor(private readonly plugin: SRPlugin) {}
 
     private get settings(): SRSettings {
@@ -113,11 +126,13 @@ export class AiService {
 
     async openCardGenerator(file: TFile): Promise<void> {
         if (!this.ensureConfigured()) return;
-
         const noteText = await this.plugin.app.vault.cachedRead(file);
+        this.openGeneratorFor(file, noteText);
+    }
+
+    private openGeneratorFor(file: TFile, noteText: string, result?: PipelineResult): void {
         const srFile = this.plugin.dataManager.createSRNoteTFile(file);
         const hasFlashcardTag = TopicPath.getTopicPathOfFile(srFile, this.settings).hasPath;
-
         new AiCardsModal(this.plugin.app, {
             file,
             noteText,
@@ -126,7 +141,81 @@ export class AiService {
             pipeline: this.pipelineOptions(),
             // without a flashcard tag the inserted cards would not be picked up by the plugin
             tagToAdd: hasFlashcardTag ? null : (this.settings.flashcardTags[0] ?? "#flashcards"),
+            initialKind: this.settings.aiCardKind,
+            initialInstructions: this.settings.aiCardPrompt,
+            result,
+            saveDefaults: async (kind, extraInstructions) => {
+                this.settings.aiCardKind = kind;
+                this.settings.aiCardPrompt = extraInstructions;
+                await this.plugin.dataManager.settingsManager.save();
+            },
+            startBackground: (kind, extraInstructions) =>
+                this.startBackgroundGeneration(file, noteText, kind, extraInstructions),
         }).open();
+    }
+
+    /** Generates cards without blocking the UI: progress lives in the status bar, ✕ cancels. */
+    startBackgroundGeneration(
+        file: TFile,
+        noteText: string,
+        kind: CardKindPreference,
+        extraInstructions: string,
+    ): void {
+        if (this.backgroundJob !== null) {
+            new Notice(msg("AI_BG_BUSY"), 6000);
+            return;
+        }
+        const item = this.plugin.addStatusBarItem();
+        let cancelled = false;
+        this.backgroundJob = { cancel: () => (cancelled = true) };
+
+        const render = (text: string) => {
+            item.empty();
+            item.createSpan({ text });
+            const x = item.createSpan({ cls: "sr-ai-status-cancel", text: "✕" });
+            x.addEventListener("click", () => (cancelled = true));
+        };
+        render(msg("AI_BG_PROGRESS", { i: 1, n: 1 }));
+
+        const pipeline: PipelineOptions = { ...this.pipelineOptions(), kind, extraInstructions };
+        void (async () => {
+            try {
+                const result = await generateCardsFromNote(
+                    this.createClient(),
+                    noteText,
+                    pipeline,
+                    ({ done, total }) =>
+                        render(msg("AI_BG_PROGRESS", { i: Math.min(done + 1, total), n: total })),
+                    () => cancelled,
+                );
+                if (cancelled) return;
+                new Notice(msg("AI_BG_DONE", { n: result.cards.length, note: file.basename }));
+                this.openGeneratorFor(file, noteText, result);
+            } catch (e) {
+                if (!cancelled) {
+                    new Notice(
+                        msg("AI_FAILED", { reason: e instanceof Error ? e.message : String(e) }),
+                        10000,
+                    );
+                }
+            } finally {
+                item.remove();
+                this.backgroundJob = null;
+            }
+        })();
+    }
+
+    /** Judges a typed answer by meaning. Errors propagate to the caller (shown as a notice). */
+    async reviewAnswer(question: string, expected: string, typed: string): Promise<AnswerReview> {
+        const { system, user } = buildAnswerReviewPrompt(
+            question.slice(0, MAX_REVIEW_CHARS),
+            expected.slice(0, MAX_REVIEW_CHARS),
+            typed.slice(0, MAX_REVIEW_CHARS),
+        );
+        const raw = await this.createClient().chatJson(system, user, ANSWER_REVIEW_SCHEMA);
+        const review = parseAnswerReview(raw);
+        if (review === null) throw new OllamaError(msg("AI_ERR_BAD_JSON"), "bad-json");
+        return review;
     }
 
     /** Asks the model to judge a blurting attempt by meaning. Errors propagate to the caller. */

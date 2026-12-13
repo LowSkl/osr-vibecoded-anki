@@ -415,3 +415,21 @@ th.gridjs-th:last-child {
     background-color: #9bc2f7;
     cursor: ew-resize;
 }
+.sr-mastery-table {
+    width: 100%;
+    overflow-x: auto;
+}
+.sr-mastery-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.sr-mastery-table th {
+    cursor: pointer;
+    text-align: left;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+.sr-mastery-table td {
+    padding: 3px 8px;
+}
