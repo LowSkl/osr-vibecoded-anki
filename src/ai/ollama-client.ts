@@ -35,6 +35,7 @@ export class OllamaError extends Error {
     constructor(
         message: string,
         public readonly kind: OllamaErrorKind,
+        public readonly status?: number,
     ) {
         super(message);
         this.name = "OllamaError";
@@ -154,6 +155,7 @@ export class OllamaClient {
                 throw new OllamaError(
                     msg("AI_ERR_HTTP", { status: response.status, detail }),
                     "http",
+                    response.status,
                 );
             }
         }

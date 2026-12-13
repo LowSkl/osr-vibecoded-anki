@@ -16,6 +16,15 @@ export const DEFAULT_OPENAI_URL = "http://localhost:3001/v1";
 /** OpenAI wire name; kept out of camelcase lint via a computed key. */
 const RESPONSE_FORMAT_OPTION = "response_format";
 
+/** Gateway rate-limits / failover exhaustion are transient; retry a couple of times. */
+const TRANSIENT_RETRIES = 2;
+const TRANSIENT_BACKOFF_MS = 3000;
+const TRANSIENT_STATUS = new Set([429, 502, 503, 504]);
+
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export interface OpenAiConfig {
     baseUrl: string;
     apiKey: string;
@@ -97,6 +106,25 @@ export class OpenAiCompatClient {
         request: OllamaRequest,
         tolerateFormatError = false,
     ): Promise<OllamaResponse> {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return await this.sendOnce(request, tolerateFormatError);
+            } catch (e) {
+                const transient =
+                    e instanceof OllamaError &&
+                    e.kind === "http" &&
+                    e.status !== undefined &&
+                    TRANSIENT_STATUS.has(e.status);
+                if (!transient || attempt >= TRANSIENT_RETRIES) throw e;
+                await sleep(TRANSIENT_BACKOFF_MS * (attempt + 1));
+            }
+        }
+    }
+
+    private async sendOnce(
+        request: OllamaRequest,
+        tolerateFormatError = false,
+    ): Promise<OllamaResponse> {
         const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_resolve, reject) => {
@@ -146,6 +174,7 @@ export class OpenAiCompatClient {
                 throw new OllamaError(
                     msg("AI_ERR_HTTP", { status: response.status, detail }),
                     "http",
+                    response.status,
                 );
             }
         }
