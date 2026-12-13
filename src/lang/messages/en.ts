@@ -179,10 +179,10 @@ export const EN_MESSAGES = {
     STUDY_BLURT_CHECKLIST_MISSING: "missing: ${terms}",
 
     // ---- Local AI (Ollama): errors, settings ----
-    AI_ERR_UNREACHABLE: "Cannot reach Ollama at ${url}. Is it running? (${reason})",
-    AI_ERR_HTTP: "Ollama returned HTTP ${status}: ${detail}",
+    AI_ERR_UNREACHABLE: "Cannot reach the AI server at ${url}. Is it running? (${reason})",
+    AI_ERR_HTTP: "The AI server returned HTTP ${status}: ${detail}",
     AI_ERR_BAD_JSON: "The model did not return valid JSON. Try again, or use a larger model.",
-    AI_ERR_TIMEOUT: "Ollama did not answer within ${seconds} seconds.",
+    AI_ERR_TIMEOUT: "The AI server did not answer within ${seconds} seconds.",
     AI_FAILED: "Local AI request failed: ${reason}",
     AI_NOT_CONFIGURED: "Choose an Ollama model first: ${where}.",
     AI_SETTINGS_PATH: "Settings → Data → Local AI (Ollama)",
@@ -293,6 +293,24 @@ export const EN_MESSAGES = {
     STUDY_PENDING_FSRS:
         "Waiting for the next FSRS review step. Next card due in ${time} (HH:mm:ss).",
     STUDY_CARDS_MISMATCH: "Cards count does not match cards from question text. Skipping redraw.",
+    // ---- Local AI: provider choice ----
+    AI_SET_PROVIDER_NAME: "AI provider",
+    AI_SET_PROVIDER_DESC:
+        "Ollama runs models on your machine. FreeLLMAPI / OpenAI-compatible uses a remote or local gateway.",
+    AI_PROVIDER_OLLAMA: "Ollama (local)",
+    AI_PROVIDER_OPENAI: "FreeLLMAPI / OpenAI-compatible",
+    AI_SET_OPENAI_URL_NAME: "OpenAI-compatible base URL",
+    AI_SET_OPENAI_URL_DESC: "FreeLLMAPI default: http://localhost:3001/v1",
+    AI_SET_OPENAI_KEY_NAME: "API key",
+    AI_SET_OPENAI_KEY_DESC:
+        "The unified key from your gateway. Stored unencrypted in data.json. Leave empty for keyless local servers.",
+    AI_SET_OPENAI_MODEL_NAME: "Model (OpenAI-compatible)",
+    AI_SET_OPENAI_MODEL_DESC: "e.g. auto, auto:smart or a specific model id.",
+    AI_ANSWER_EXPLAIN_BUTTON: "Explain my mistake",
+    AI_ANSWER_EXPLAIN_WORKING: "Asking ${model} why…",
+    AI_ANSWER_EXPLAIN_TITLE: "Why:",
+    STATS_MASTERY_ACCURACY: "Accuracy, %",
+    STATS_MASTERY_TABLE_ACCURACY: "Accuracy",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

@@ -109,6 +109,10 @@ export interface SRSettings {
     ollamaNumCtx: number;
     aiCardPrompt: string;
     aiCardKind: CardKindPreference;
+    aiProvider: "ollama" | "openai";
+    openaiBaseUrl: string;
+    openaiApiKey: string;
+    openaiModel: string;
 
     // logging
     showSchedulingDebugMessages: boolean;
@@ -221,6 +225,10 @@ export const DEFAULT_SETTINGS: SRSettings = {
     ollamaNumCtx: 8192,
     aiCardPrompt: "",
     aiCardKind: "mixed",
+    aiProvider: "ollama",
+    openaiBaseUrl: "http://localhost:3001/v1",
+    openaiApiKey: "",
+    openaiModel: "auto",
 
     // logging
     showSchedulingDebugMessages: false,
@@ -342,6 +350,19 @@ export function upgradeSettings(settings: SRSettings) {
 
     if (!["mixed", "basic", "cloze"].includes(settings.aiCardKind)) {
         settings.aiCardKind = DEFAULT_SETTINGS.aiCardKind;
+    }
+
+    if (settings.aiProvider !== "ollama" && settings.aiProvider !== "openai") {
+        settings.aiProvider = DEFAULT_SETTINGS.aiProvider;
+    }
+    if (settings.openaiBaseUrl === null || settings.openaiBaseUrl === undefined) {
+        settings.openaiBaseUrl = DEFAULT_SETTINGS.openaiBaseUrl;
+    }
+    if (settings.openaiApiKey === null || settings.openaiApiKey === undefined) {
+        settings.openaiApiKey = DEFAULT_SETTINGS.openaiApiKey;
+    }
+    if (settings.openaiModel === null || settings.openaiModel === undefined) {
+        settings.openaiModel = DEFAULT_SETTINGS.openaiModel;
     }
 }
 

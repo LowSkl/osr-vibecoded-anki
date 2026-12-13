@@ -12,6 +12,7 @@ import { setTranslator } from "src/lang/messages/translate";
 import { NextNoteReviewHandler } from "src/note/next-note-review-handler";
 import { NoteReviewQueue } from "src/note/note-review-queue";
 import { ReminderManager } from "src/scheduling/reminder-manager";
+import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { REVIEW_QUEUE_VIEW_TYPE } from "src/ui/obsidian-ui-components/item-views/review-queue-list-view";
 import { UIManager } from "src/ui/ui-manager";
 import { TextDirection } from "src/utils/strings";
@@ -43,6 +44,13 @@ export default class SRPlugin extends Plugin {
             setTranslator((key, vars) => t(key, vars));
 
             this.dataManager = new DataManager(this, pluginDataManager, settingsManager);
+            ReviewLogRecorder.install({
+                read: () => Promise.resolve(pluginDataManager.pluginData.reviewLog),
+                write: async (log) => {
+                    pluginDataManager.pluginData.reviewLog = log;
+                    await pluginDataManager.savePluginData();
+                },
+            });
             const uiManager = new UIManager(this, settingsManager);
             this.uiManager = uiManager;
             this.commandManager = new CommandManager(this, settingsManager, uiManager);
@@ -139,6 +147,7 @@ export default class SRPlugin extends Plugin {
         this.app.workspace.getLeavesOfType(REVIEW_QUEUE_VIEW_TYPE).forEach((leaf) => leaf.detach());
         this.uiManager.destroy();
         this.commandManager.onunload();
+        ReviewLogRecorder.uninstall();
     }
 
     public addCustomHotkeys() {

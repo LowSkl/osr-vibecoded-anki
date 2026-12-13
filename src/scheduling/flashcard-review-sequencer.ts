@@ -20,6 +20,7 @@ import { ISRAlgorithm } from "src/scheduling/algorithms/base/isr-algorithm";
 import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
 import { RepItemState, ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { DueDateHistogram } from "src/scheduling/due-date-histogram";
+import { recordReviewForLog } from "src/study/review-log-recorder";
 import { globalDateProvider } from "src/utils/dates";
 
 export interface IFlashcardReviewSequencer {
@@ -299,6 +300,7 @@ export class FlashcardReviewSequencer implements IFlashcardReviewSequencer {
 
             // Queue the grade for the next Anki sync (no-op unless review syncing is enabled)
             recordReviewForAnki(this.currentQuestion, this.currentCard, response);
+            recordReviewForLog(this.currentQuestion, this.currentCard, response, this.currentDeck);
 
             if (oldSchedule) {
                 const now: number = globalDateProvider.now.valueOf();

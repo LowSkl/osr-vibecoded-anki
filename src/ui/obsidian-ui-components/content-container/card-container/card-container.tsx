@@ -12,6 +12,8 @@ import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-sch
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
 import { AnswerComparison, compareAnswers } from "src/study/answer-comparison";
+import { cardKeyOf, leechKeys } from "src/study/review-log";
+import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import ContextSectionComponent from "src/ui/obsidian-ui-components/content-container/card-container/context-section/context-section";
 import ResponseSectionComponent from "src/ui/obsidian-ui-components/content-container/card-container/response-section/response-section";
 import CardToolbarComponent from "src/ui/obsidian-ui-components/content-container/card-container/toolbar/toolbar";
@@ -199,6 +201,7 @@ export class CardContainer {
             // Study mode: recall by typing, before the answer is revealed
             this.drawTypeInInput();
         }
+        void this.markLeech(sessionData);
     }
 
     /** Adds an answer box under the question. Enter reveals the answer, Shift+Enter adds a line. */
@@ -510,7 +513,7 @@ export class CardContainer {
                 if (token !== this.typeInAiToken) return; // another card is shown now
                 status.remove();
                 button.remove();
-                this.drawTypeInAiResult(box, review, reviewMode);
+                this.drawTypeInAiResult(box, review, reviewMode, question, expected, typed);
             } catch (e) {
                 if (token !== this.typeInAiToken) return;
                 status.remove();
@@ -529,6 +532,9 @@ export class CardContainer {
         box: HTMLElement,
         review: AnswerReview,
         reviewMode: FlashcardReviewMode,
+        question: string,
+        expected: string,
+        typed: string,
     ): void {
         const key =
             review.grade === "good"
@@ -554,6 +560,62 @@ export class CardContainer {
         box.createDiv({ cls: "sr-typein-label", text: msg("AI_ANSWER_WARNING") });
         // Re-suggest the grade from the AI verdict; rating is still the learner's click.
         this.response.markSuggested(review.grade, reviewMode === FlashcardReviewMode.Cram);
+        if (review.grade !== "good") {
+            const explain = box.createEl("button", {
+                cls: "sr-typein-ai-button",
+                text: msg("AI_ANSWER_EXPLAIN_BUTTON"),
+            });
+            explain.addEventListener(
+                "click",
+                () => void this.runExplain(box, explain, question, expected, typed),
+            );
+        }
+    }
+
+    private async runExplain(
+        box: HTMLElement,
+        button: HTMLButtonElement,
+        question: string,
+        expected: string,
+        typed: string,
+    ): Promise<void> {
+        const ai = this.plugin.commandManager.aiService;
+        if (!ai.ensureConfigured()) return;
+        const token = ++this.typeInAiToken;
+        button.disabled = true;
+        const status = box.createDiv({
+            cls: "sr-typein-ai-working",
+            text: msg("AI_ANSWER_EXPLAIN_WORKING", { model: ai.model }),
+        });
+        try {
+            const text = await ai.explainMistake(question, expected, typed);
+            if (token !== this.typeInAiToken) return;
+            status.remove();
+            button.remove();
+            box.createDiv({ cls: "sr-typein-line", text: msg("AI_ANSWER_EXPLAIN_TITLE") });
+            box.createDiv({ cls: "sr-typein-line", text });
+        } catch (e) {
+            if (token !== this.typeInAiToken) return;
+            status.remove();
+            button.disabled = false;
+            new Notice(
+                msg("AI_FAILED", { reason: e instanceof Error ? e.message : String(e) }),
+                8000,
+            );
+        }
+    }
+
+    /** Marks the current card as a leech (repeatedly forgotten) once the log is read. */
+    private async markLeech(sessionData: SessionData): Promise<void> {
+        const token = this.typeInAiToken;
+        const log = await ReviewLogRecorder.snapshot();
+        if (token !== this.typeInAiToken) return;
+        const key = cardKeyOf(
+            sessionData.currentNote.filePath,
+            sessionData.cardData.currentCard.cardIdx,
+            sessionData.cardData.currentCard.front,
+        );
+        this.view.toggleClass("sr-leech", leechKeys(log).has(key));
     }
 
     private _keydownHandler = (e: KeyboardEvent) => {

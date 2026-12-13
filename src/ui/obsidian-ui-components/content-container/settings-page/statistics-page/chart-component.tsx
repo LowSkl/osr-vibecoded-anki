@@ -29,6 +29,8 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
         yAxisTitle = "",
         secondSeriesTitle = "",
         secondSeriesData: number[] | null = null,
+        thirdSeriesTitle = "",
+        thirdSeriesData: number[] | null = null,
     ) {
         super(parentContainerEl);
         this.containerEl.addClass("sr-chart-container");
@@ -103,6 +105,19 @@ export default class ChartComponent extends SettingsItemOverrideComponent {
                                 backgroundColor: "rgba(76,175,80,0.15)",
                                 borderColor: "#4caf50",
                                 pointBackgroundColor: "#4caf50",
+                                borderWidth: 2,
+                                fill: true,
+                            },
+                        ]
+                      : []),
+                  ...(thirdSeriesData !== null
+                      ? [
+                            {
+                                label: thirdSeriesTitle,
+                                data: thirdSeriesData,
+                                backgroundColor: "rgba(255,152,0,0.15)",
+                                borderColor: "#ff9800",
+                                pointBackgroundColor: "#ff9800",
                                 borderWidth: 2,
                                 fill: true,
                             },

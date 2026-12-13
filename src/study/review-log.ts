@@ -1,0 +1,90 @@
+/**
+ * Local, capped log of graded reviews. Pure logic (unit-tested); persistence lives in
+ * review-log-recorder.ts. Powers the accuracy radar and leech ("problem card") detection.
+ */
+export type LogGrade = 1 | 2 | 3 | 4;
+
+export interface ReviewLogEntry {
+    /** Stable per-card key (note path + card index + front text). */
+    key: string;
+    /** Top-level deck name, for grouping on the radar. */
+    deck: string;
+    grade: LogGrade;
+    /** epoch ms */
+    at: number;
+}
+
+export const MAX_LOG_ENTRIES = 20000;
+/** Recent reviews weigh more; a review this old counts half. */
+export const HALF_LIFE_DAYS = 60;
+/** Consecutive "Again" grades that mark a card as a leech. */
+export const LEECH_THRESHOLD = 4;
+
+export function cardKeyOf(notePath: string, cardIdx: number, front: string): string {
+    return `${notePath}#${cardIdx}#${front}`;
+}
+
+export function isEntry(x: unknown): x is ReviewLogEntry {
+    if (typeof x !== "object" || x === null) return false;
+    const r = x as Record<string, unknown>;
+    return (
+        typeof r.key === "string" &&
+        r.key.length > 0 &&
+        typeof r.deck === "string" &&
+        typeof r.at === "number" &&
+        Number.isFinite(r.at) &&
+        (r.grade === 1 || r.grade === 2 || r.grade === 3 || r.grade === 4)
+    );
+}
+
+export function parseLog(raw: unknown): ReviewLogEntry[] {
+    return Array.isArray(raw) ? raw.filter(isEntry) : [];
+}
+
+export function appendEntry(log: ReviewLogEntry[], entry: ReviewLogEntry): ReviewLogEntry[] {
+    const next = [...log, entry];
+    return next.length > MAX_LOG_ENTRIES ? next.slice(next.length - MAX_LOG_ENTRIES) : next;
+}
+
+export function decayWeight(at: number, now: number): number {
+    const days = Math.max(0, (now - at) / 86_400_000);
+    return Math.pow(0.5, days / HALF_LIFE_DAYS);
+}
+
+/** Again=0, Hard=half credit, Good/Easy=full. */
+export function successValue(grade: LogGrade): number {
+    return grade >= 3 ? 1 : grade === 2 ? 0.5 : 0;
+}
+
+/** Decayed accuracy 0..100 per top-level deck. */
+export function accuracyByDeck(log: ReviewLogEntry[], now: number): Map<string, number> {
+    const weight = new Map<string, number>();
+    const ok = new Map<string, number>();
+    for (const e of log) {
+        const w = decayWeight(e.at, now);
+        weight.set(e.deck, (weight.get(e.deck) ?? 0) + w);
+        ok.set(e.deck, (ok.get(e.deck) ?? 0) + w * successValue(e.grade));
+    }
+    const out = new Map<string, number>();
+    for (const [deck, w] of weight) out.set(deck, w > 0 ? ((ok.get(deck) ?? 0) / w) * 100 : 0);
+    return out;
+}
+
+/** Trailing consecutive "Again" grades for one card. */
+export function leechStreak(log: ReviewLogEntry[], key: string): number {
+    let streak = 0;
+    for (let i = log.length - 1; i >= 0; i--) {
+        if (log[i].key !== key) continue;
+        if (log[i].grade === 1) streak++;
+        else break;
+    }
+    return streak;
+}
+
+export function leechKeys(log: ReviewLogEntry[]): Set<string> {
+    const keys = new Set<string>();
+    for (const e of log) keys.add(e.key);
+    const out = new Set<string>();
+    for (const key of keys) if (leechStreak(log, key) >= LEECH_THRESHOLD) out.add(key);
+    return out;
+}

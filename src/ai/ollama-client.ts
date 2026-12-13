@@ -19,6 +19,7 @@ export interface OllamaRequest {
     url: string;
     method: "GET" | "POST";
     body?: string;
+    headers?: Record<string, string>;
 }
 
 export interface OllamaResponse {
@@ -160,7 +161,7 @@ export class OllamaClient {
     }
 }
 
-function parseEnvelope(text: string): Record<string, unknown> {
+export function parseEnvelope(text: string): Record<string, unknown> {
     try {
         const parsed = JSON.parse(text);
         if (isRecord(parsed)) return parsed;

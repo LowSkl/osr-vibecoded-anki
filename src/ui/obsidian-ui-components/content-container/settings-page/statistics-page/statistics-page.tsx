@@ -35,6 +35,8 @@ import SRPlugin from "src/main";
 import { RepItemState } from "src/scheduling/algorithms/base/repetition-item";
 import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
 import { textInterval } from "src/scheduling/algorithms/osr/note-scheduling";
+import { accuracyByDeck } from "src/study/review-log";
+import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
 import ChartComponent from "src/ui/obsidian-ui-components/content-container/settings-page/statistics-page/chart-component";
@@ -286,6 +288,8 @@ export class StatisticsPage extends SettingsPage {
                 ? tree
                 : (tree.subdecks.find((d) => d.deckName === this.masteryDeck) ?? tree);
         const profile = buildMasteryProfile(root, msg("STATS_MASTERY_OTHER"));
+        const reviewLog = await ReviewLogRecorder.snapshot();
+        const accuracy = accuracyByDeck(reviewLog, Date.now());
 
         new SettingGroup(this.containerEl)
             .setHeading(msg("STATS_MASTERY_TITLE"))
@@ -324,8 +328,12 @@ export class StatisticsPage extends SettingsPage {
                     "",
                     msg("STATS_MASTERY_MATURE"),
                     profile.axes.map((a) => Math.round(a.matureShare)),
+                    msg("STATS_MASTERY_ACCURACY"),
+                    reviewLog.length > 0
+                        ? profile.axes.map((a) => Math.round(accuracy.get(a.name) ?? 0))
+                        : null,
                 );
-                this.drawMasteryTable(setting.settingEl, profile);
+                this.drawMasteryTable(setting.settingEl, profile, accuracy);
             });
 
         const noteEases = mapRecord(
@@ -340,7 +348,11 @@ export class StatisticsPage extends SettingsPage {
         });
     }
 
-    private drawMasteryTable(parent: HTMLElement, profile: MasteryProfile): void {
+    private drawMasteryTable(
+        parent: HTMLElement,
+        profile: MasteryProfile,
+        accuracy: Map<string, number>,
+    ): void {
         const wrap = parent.createDiv({ cls: "sr-mastery-table" });
         const cols: [string, (a: MasteryAxis) => number | string][] = [
             [msg("STATS_MASTERY_TABLE_DECK"), (a) => a.name],
@@ -350,6 +362,7 @@ export class StatisticsPage extends SettingsPage {
             [msg("STATS_MASTERY_TABLE_MATURE"), (a) => a.matureCount],
             [msg("STATS_MASTERY_TABLE_COVERAGE"), (a) => Math.round(a.coverage)],
             [msg("STATS_MASTERY_TABLE_EASE"), (a) => Math.round(a.averageEase)],
+            [msg("STATS_MASTERY_TABLE_ACCURACY"), (a) => Math.round(accuracy.get(a.name) ?? 0)],
         ];
         let sortIdx = 5; // weakest coverage first
         let asc = true;

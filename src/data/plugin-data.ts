@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, SRSettings } from "src/data/settings";
 import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
 import { ISerializedFSRSScheduleData } from "src/scheduling/algorithms/fsrs/serialized-schedule-data";
 import { ISerializedSM2ScheduleData } from "src/scheduling/algorithms/osr/serialized-schedule-data";
+import { ReviewLogEntry } from "src/study/review-log";
 
 export interface ISerializedScheduleEntry {
     algorithm: SRAlgorithmType;
@@ -28,6 +29,7 @@ export interface PluginData {
     buryList: string[];
     historyDeck: string | null;
     scheduleData: ISerializedScheduleData;
+    reviewLog: ReviewLogEntry[];
 }
 
 export const DEFAULT_DATA: PluginData = {
@@ -40,4 +42,5 @@ export const DEFAULT_DATA: PluginData = {
         noteSchedules: {},
         cardSchedules: {},
     },
+    reviewLog: [],
 };

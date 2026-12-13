@@ -8,15 +8,19 @@ import {
     formatCard,
     PreparedCard,
 } from "src/ai/card-generation";
-import { generateCardsFromNote, PipelineOptions, PipelineResult } from "src/ai/card-pipeline";
-import { OllamaClient } from "src/ai/ollama-client";
+import {
+    generateCardsFromNote,
+    JsonChat,
+    PipelineOptions,
+    PipelineResult,
+} from "src/ai/card-pipeline";
 import { MessageKey } from "src/lang/messages/en";
 import { msg } from "src/lang/messages/translate";
 
 export interface AiCardsModalOptions {
     file: TFile;
     noteText: string;
-    client: OllamaClient;
+    client: JsonChat;
     model: string;
     pipeline: PipelineOptions;
     /** A flashcard tag to put above the cards, or null if the note already has one. */

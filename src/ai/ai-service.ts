@@ -1,6 +1,7 @@
 import { Notice, requestUrl, TFile } from "obsidian";
 
 import { AiCardsModal } from "src/ai/ai-cards-modal";
+import { ANSWER_EXPLAIN_SCHEMA, buildExplainPrompt, parseExplain } from "src/ai/answer-explain";
 import {
     ANSWER_REVIEW_SCHEMA,
     AnswerReview,
@@ -21,6 +22,7 @@ import {
     PipelineResult,
 } from "src/ai/card-pipeline";
 import { DEFAULT_NUM_CTX, OllamaClient, OllamaError, OllamaTransport } from "src/ai/ollama-client";
+import { OpenAiCompatClient } from "src/ai/openai-client";
 import { TopicPath } from "src/data/data-structures/deck/topic-path";
 import { SRSettings } from "src/data/settings";
 import { msg } from "src/lang/messages/translate";
@@ -35,6 +37,7 @@ const obsidianTransport: OllamaTransport = async (request) => {
         method: request.method,
         contentType: "application/json",
         body: request.body,
+        headers: request.headers,
         throw: false,
     });
     return { status: response.status, text: response.text };
@@ -60,7 +63,9 @@ export class AiService {
     }
 
     get model(): string {
-        return this.settings.ollamaModel.trim();
+        return this.settings.aiProvider === "openai"
+            ? this.settings.openaiModel.trim()
+            : this.settings.ollamaModel.trim();
     }
 
     isConfigured(): boolean {
@@ -74,12 +79,32 @@ export class AiService {
         return false;
     }
 
-    createClient(): OllamaClient {
+    createClient(): OllamaClient | OpenAiCompatClient {
+        if (this.settings.aiProvider === "openai") {
+            return new OpenAiCompatClient(obsidianTransport, {
+                baseUrl: this.settings.openaiBaseUrl,
+                apiKey: this.settings.openaiApiKey,
+                model: this.model,
+            });
+        }
         return new OllamaClient(obsidianTransport, {
             baseUrl: this.settings.ollamaUrl,
             model: this.model,
             numCtx: this.settings.ollamaNumCtx > 0 ? this.settings.ollamaNumCtx : DEFAULT_NUM_CTX,
         });
+    }
+
+    /** Short tutor explanation of why a typed answer was wrong. Errors propagate. */
+    async explainMistake(question: string, expected: string, typed: string): Promise<string> {
+        const { system, user } = buildExplainPrompt(
+            question.slice(0, MAX_REVIEW_CHARS),
+            expected.slice(0, MAX_REVIEW_CHARS),
+            typed.slice(0, MAX_REVIEW_CHARS),
+        );
+        const raw = await this.createClient().chatJson(system, user, ANSWER_EXPLAIN_SCHEMA);
+        const text = parseExplain(raw);
+        if (text === null) throw new OllamaError(msg("AI_ERR_BAD_JSON"), "bad-json");
+        return text;
     }
 
     /** Lists installed models; if there is exactly one and none is chosen yet, selects it. */

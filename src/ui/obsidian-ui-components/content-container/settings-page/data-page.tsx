@@ -491,6 +491,46 @@ export class DataPage extends SettingsPage {
             .addSetting((setting: Setting) => {
                 setting.setDesc(msg("AI_SET_INTRO"));
             })
+            .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("AI_SET_PROVIDER_NAME"))
+                    .setDesc(msg("AI_SET_PROVIDER_DESC"))
+                    .addDropdown((drop) => {
+                        drop.addOption("ollama", msg("AI_PROVIDER_OLLAMA"))
+                            .addOption("openai", msg("AI_PROVIDER_OPENAI"))
+                            .setValue(settings.aiProvider)
+                            .onChange(async (value) => {
+                                settings.aiProvider = value as "ollama" | "openai";
+                                await this.settingsManager.save();
+                            });
+                    });
+            })
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_OPENAI_URL_NAME"),
+                    msg("AI_SET_OPENAI_URL_DESC"),
+                    () => settings.openaiBaseUrl,
+                    (v) => (settings.openaiBaseUrl = v),
+                    "http://localhost:3001/v1",
+                ),
+            )
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_OPENAI_KEY_NAME"),
+                    msg("AI_SET_OPENAI_KEY_DESC"),
+                    () => settings.openaiApiKey,
+                    (v) => (settings.openaiApiKey = v),
+                ),
+            )
+            .addSetting(
+                this.textSetting(
+                    msg("AI_SET_OPENAI_MODEL_NAME"),
+                    msg("AI_SET_OPENAI_MODEL_DESC"),
+                    () => settings.openaiModel,
+                    (v) => (settings.openaiModel = v),
+                    "auto",
+                ),
+            )
             .addSetting(
                 this.textSetting(
                     msg("AI_SET_URL_NAME"),

@@ -175,11 +175,12 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STUDY_BLURT_CHECKLIST_MISSING: "не хватает: ${terms}",
 
     // ---- Локальный ИИ (Ollama): ошибки и настройки ----
-    AI_ERR_UNREACHABLE: "Не удаётся связаться с Ollama по адресу ${url}. Он запущен? (${reason})",
-    AI_ERR_HTTP: "Ollama вернул HTTP ${status}: ${detail}",
+    AI_ERR_UNREACHABLE:
+        "Не удаётся связаться с ИИ-сервером по адресу ${url}. Он запущен? (${reason})",
+    AI_ERR_HTTP: "ИИ-сервер вернул HTTP ${status}: ${detail}",
     AI_ERR_BAD_JSON:
         "Модель вернула некорректный JSON. Попробуйте ещё раз или возьмите модель побольше.",
-    AI_ERR_TIMEOUT: "Ollama не ответил за ${seconds} с.",
+    AI_ERR_TIMEOUT: "ИИ-сервер не ответил за ${seconds} с.",
     AI_FAILED: "Запрос к локальному ИИ не удался: ${reason}",
     AI_NOT_CONFIGURED: "Сначала выберите модель Ollama: ${where}.",
     AI_SETTINGS_PATH: "Настройки → Данные → Локальный ИИ (Ollama)",
@@ -290,4 +291,21 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
         "Ожидание следующего шага FSRS. Следующая карточка через ${time} (ЧЧ:мм:сс).",
     STUDY_CARDS_MISMATCH:
         "Количество карточек не совпадает с текстом вопроса. Перерисовка пропущена.",
+    AI_SET_PROVIDER_NAME: "Провайдер ИИ",
+    AI_SET_PROVIDER_DESC:
+        "Ollama запускает модели на вашем компьютере. FreeLLMAPI / OpenAI-совместимый использует удалённый или локальный шлюз.",
+    AI_PROVIDER_OLLAMA: "Ollama (локально)",
+    AI_PROVIDER_OPENAI: "FreeLLMAPI / OpenAI-совместимый",
+    AI_SET_OPENAI_URL_NAME: "Базовый URL (OpenAI-совместимый)",
+    AI_SET_OPENAI_URL_DESC: "По умолчанию FreeLLMAPI: http://localhost:3001/v1",
+    AI_SET_OPENAI_KEY_NAME: "Ключ API",
+    AI_SET_OPENAI_KEY_DESC:
+        "Единый ключ вашего шлюза. Хранится в data.json без шифрования. Оставьте пустым для локальных серверов без ключа.",
+    AI_SET_OPENAI_MODEL_NAME: "Модель (OpenAI-совместимая)",
+    AI_SET_OPENAI_MODEL_DESC: "например auto, auto:smart или конкретный id модели.",
+    AI_ANSWER_EXPLAIN_BUTTON: "Объяснить мою ошибку",
+    AI_ANSWER_EXPLAIN_WORKING: "Спрашиваю ${model}, почему…",
+    AI_ANSWER_EXPLAIN_TITLE: "Почему:",
+    STATS_MASTERY_ACCURACY: "Точность, %",
+    STATS_MASTERY_TABLE_ACCURACY: "Точность",
 };
