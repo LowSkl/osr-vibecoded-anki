@@ -95,6 +95,7 @@ export interface SRSettings {
     ankiModelPrefix: string;
     ankiTagPrefix: string;
     ankiStripRootTag: boolean;
+    ankiDeckMode: "duplicates" | "tags";
     ankiIncludeContext: boolean;
     ankiDeleteOrphans: boolean;
     ankiSyncReviews: boolean;
@@ -211,6 +212,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
     ankiModelPrefix: "Obsidian",
     ankiTagPrefix: "obsidian",
     ankiStripRootTag: true,
+    ankiDeckMode: "duplicates",
     ankiIncludeContext: true,
     ankiDeleteOrphans: false,
     ankiSyncReviews: false,

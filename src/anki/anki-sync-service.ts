@@ -10,7 +10,7 @@ import { AnkiReportModal } from "src/anki/anki-report-modal";
 import { applyAnkiReviews } from "src/anki/anki-review-applier";
 import { AnkiNoteDraft, AnkiNoteKind, SyncProblem } from "src/anki/anki-types";
 import { buildDraft, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
-import { generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
+import { deckSyncId, generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
 import { AnkiReviewRecorder } from "src/anki/review-recorder";
 import {
     ApplyPulled,
@@ -143,7 +143,10 @@ export class AnkiSyncService {
                 await this.plugin.dataManager.sync();
             }
 
-            new AnkiReportModal(this.plugin.app, report, collected.newIdCount).open();
+            new AnkiReportModal(this.plugin.app, report, collected.newIdCount, async (ids) => {
+                await this.createClient().deleteNotes(ids);
+                new Notice(msg("ANKI_ORPHAN_DELETED", { n: ids.length }));
+            }).open();
             return report;
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
@@ -246,20 +249,37 @@ export class AnkiSyncService {
                 );
                 if (!input) continue;
 
-                // NB: the repo does not enable strictNullChecks, so `!built.ok` would not narrow.
-                const built = buildDraft(input, draftOptions);
-                if (input.obsidianId) result.questions.set(input.obsidianId, question);
+                // Parity with Obsidian: a card tagged with several flashcards topics lives in
+                // several decks, so emit one Anki note per deck. Extra decks get a derived
+                // ObsidianID suffix so they are distinct notes, not "duplicate id" problems.
+                const paths =
+                    question.topicPathList && question.topicPathList.list.length > 0
+                        ? question.topicPathList.list
+                        : [null];
+                paths.forEach((tp, i) => {
+                    const syncId =
+                        input.obsidianId === null ? null : deckSyncId(input.obsidianId, i);
+                    const perDeck: QuestionInput = {
+                        ...input,
+                        obsidianId: syncId,
+                        topicPath: tp ? tp.path : input.topicPath,
+                    };
+                    // NB: the repo does not enable strictNullChecks, so `!built.ok` would not narrow.
+                    const built = buildDraft(perDeck, draftOptions);
+                    if (syncId) result.questions.set(syncId, question);
 
-                if (built.ok === false) {
-                    result.problems.push({
-                        kind: built.reason === "empty-card" ? "empty-card" : "unsupported-cloze",
-                        message: `${file.path}:${question.lineNo + 1}: ${built.detail}`,
-                        sourcePath: file.path,
-                        lineNo: question.lineNo,
-                    });
-                } else {
-                    result.drafts.push(built.draft);
-                }
+                    if (built.ok === false) {
+                        result.problems.push({
+                            kind:
+                                built.reason === "empty-card" ? "empty-card" : "unsupported-cloze",
+                            message: `${file.path}:${question.lineNo + 1}: ${built.detail}`,
+                            sourcePath: file.path,
+                            lineNo: question.lineNo,
+                        });
+                    } else {
+                        result.drafts.push(built.draft);
+                    }
+                });
             }
 
             // Persist freshly assigned block ids (one write per note).

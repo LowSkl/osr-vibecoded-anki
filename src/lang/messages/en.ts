@@ -328,6 +328,11 @@ export const EN_MESSAGES = {
     STATS_HEATMAP_DESC: "Reviews per day over the last 30 days",
     STATS_HEATMAP_SERIES: "Reviews",
     STATS_HEATMAP_SUMMARY: "Current streak: ${streak} day(s) · total reviews logged: ${total}",
+    // ---- Anki: manual orphan selection ----
+    ANKI_ORPHAN_HINT:
+        "These Anki notes no longer have a card in Obsidian. They are kept; tick the ones you want to delete, then confirm.",
+    ANKI_ORPHAN_DELETE_SELECTED: "Delete selected (${n})",
+    ANKI_ORPHAN_DELETED: "Deleted ${n} orphaned Anki note(s).",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

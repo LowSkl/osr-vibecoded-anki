@@ -65,3 +65,8 @@ export function hash53(str: string, seed = 0): number {
 export function hashToString(str: string): string {
     return hash53(str).toString(36);
 }
+
+/** Derived Anki identity for the same Obsidian card placed in an extra deck (index > 0). */
+export function deckSyncId(obsidianId: string, deckIndex: number): string {
+    return deckIndex === 0 ? obsidianId : `${obsidianId}::deck${deckIndex}`;
+}

@@ -325,4 +325,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STATS_HEATMAP_DESC: "Повторений в день за последние 30 дней",
     STATS_HEATMAP_SERIES: "Повторения",
     STATS_HEATMAP_SUMMARY: "Текущий стрик: ${streak} дн. · всего повторений в журнале: ${total}",
+    ANKI_ORPHAN_HINT:
+        "Этим заметкам Anki больше нет карточки в Obsidian. Они оставлены; отметьте те, что хотите удалить, и подтвердите.",
+    ANKI_ORPHAN_DELETE_SELECTED: "Удалить выбранные (${n})",
+    ANKI_ORPHAN_DELETED: "Удалено осиротевших заметок Anki: ${n}.",
 };
