@@ -24,6 +24,8 @@ export interface QuestionInput {
     sourceUri?: string;
     /** heading chain above the question */
     context?: string[];
+    /** Extra Anki tags (all flashcards topics in tags mode). */
+    extraTags?: string[];
 }
 
 export interface DraftOptions {
@@ -90,7 +92,7 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
                 options.stripRootTags,
             ),
             fields,
-            tags: buildTags(input.noteBasename, options.tagPrefix),
+            tags: [...buildTags(input.noteBasename, options.tagPrefix), ...(input.extraTags ?? [])],
             media: dedupeMedia(media),
             syncHash,
             cardOrds,
@@ -138,6 +140,21 @@ export function deckNameFromTopicPath(
 
 function sanitizeDeckSegment(s: string): string {
     return s.replace(/["*:]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** All flashcards topics of a card as one hierarchical Anki tag (tags mode, no duplicates). */
+export function deckTag(path: string[], stripRootTags: string[]): string {
+    const segments = [...path];
+    if (segments.length > 0 && stripRootTags.includes(segments[0])) segments.shift();
+    return segments
+        .map((s) =>
+            s
+                .replace(/[\s:]+/g, "_")
+                .replace(/["*]/g, "")
+                .trim(),
+        )
+        .filter((s) => s.length > 0)
+        .join("::");
 }
 
 /** Anki tags cannot contain spaces. */

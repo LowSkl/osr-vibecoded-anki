@@ -423,6 +423,20 @@ export class DataPage extends SettingsPage {
                     "obsidian",
                 ),
             )
+            .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("ANKI_SET_DECKMODE_NAME"))
+                    .setDesc(msg("ANKI_SET_DECKMODE_DESC"))
+                    .addDropdown((drop) => {
+                        drop.addOption("duplicates", msg("ANKI_DECKMODE_DUPLICATES"))
+                            .addOption("tags", msg("ANKI_DECKMODE_TAGS"))
+                            .setValue(settings.ankiDeckMode ?? "duplicates")
+                            .onChange(async (value) => {
+                                settings.ankiDeckMode = value as "duplicates" | "tags";
+                                await this.settingsManager.save();
+                            });
+                    });
+            })
             .addSetting(
                 this.toggleSetting(
                     msg("ANKI_SET_STRIP_NAME"),

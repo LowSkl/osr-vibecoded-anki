@@ -9,7 +9,7 @@ import { modelNamesFor } from "src/anki/anki-models";
 import { AnkiReportModal } from "src/anki/anki-report-modal";
 import { applyAnkiReviews } from "src/anki/anki-review-applier";
 import { AnkiNoteDraft, AnkiNoteKind, SyncProblem } from "src/anki/anki-types";
-import { buildDraft, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
+import { buildDraft, deckTag, DraftOptions, QuestionInput } from "src/anki/note-draft-builder";
 import { deckSyncId, generateObsidianId, resolveQuestionId } from "src/anki/obsidian-id";
 import { AnkiReviewRecorder } from "src/anki/review-recorder";
 import {
@@ -256,13 +256,22 @@ export class AnkiSyncService {
                     question.topicPathList && question.topicPathList.list.length > 0
                         ? question.topicPathList.list
                         : [null];
-                paths.forEach((tp, i) => {
+                const tagMode = this.settings.ankiDeckMode === "tags";
+                const emit = tagMode ? paths.slice(0, 1) : paths;
+                const deckTags = tagMode
+                    ? paths
+                          .filter((x): x is TopicPath => x !== null)
+                          .map((x) => deckTag(x.path, draftOptions.stripRootTags))
+                          .filter((t) => t.length > 0)
+                    : [];
+                emit.forEach((tp, i) => {
                     const syncId =
                         input.obsidianId === null ? null : deckSyncId(input.obsidianId, i);
                     const perDeck: QuestionInput = {
                         ...input,
                         obsidianId: syncId,
                         topicPath: tp ? tp.path : input.topicPath,
+                        extraTags: deckTags,
                     };
                     // NB: the repo does not enable strictNullChecks, so `!built.ok` would not narrow.
                     const built = buildDraft(perDeck, draftOptions);

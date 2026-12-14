@@ -112,3 +112,17 @@ export function weakDeckNames(
     }
     return out;
 }
+
+/** Consecutive days (up to today) with at least one logged review. */
+export function currentStreak(log: ReviewLogEntry[], now: number): number {
+    const dayMs = 86_400_000;
+    const days = new Set<number>();
+    for (const e of log) days.add(Math.floor(e.at / dayMs));
+    const today = Math.floor(now / dayMs);
+    let streak = 0;
+    for (let i = 0; ; i++) {
+        if (days.has(today - i)) streak++;
+        else break;
+    }
+    return streak;
+}

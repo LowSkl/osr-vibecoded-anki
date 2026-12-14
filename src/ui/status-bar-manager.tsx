@@ -3,16 +3,24 @@ import { request } from "obsidian";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
+import { currentStreak } from "src/study/review-log";
+import { ReviewLogRecorder } from "src/study/review-log-recorder";
+import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
 import CounterStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/counter-statusbar-item";
 import TextStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/text-statusbar-item";
 
-export type StatusBarItemPurpose = "card-review" | "note-review" | "update-available";
+export type StatusBarItemPurpose =
+    | "card-review"
+    | "note-review"
+    | "update-available"
+    | "review-streak";
 export const StatusBarItemTypesArray: ReadonlyArray<StatusBarItemPurpose> = [
     "card-review",
     "note-review",
     "update-available",
+    "review-streak",
 ];
 
 export default class StatusBarManager {

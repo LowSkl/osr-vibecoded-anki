@@ -333,6 +333,12 @@ export const EN_MESSAGES = {
         "These Anki notes no longer have a card in Obsidian. They are kept; tick the ones you want to delete, then confirm.",
     ANKI_ORPHAN_DELETE_SELECTED: "Delete selected (${n})",
     ANKI_ORPHAN_DELETED: "Deleted ${n} orphaned Anki note(s).",
+    // ---- Anki: deck mode (duplicates vs tags) ----
+    ANKI_SET_DECKMODE_NAME: "Multi-deck cards in Anki",
+    ANKI_SET_DECKMODE_DESC:
+        "Duplicates: one Anki note per deck (independent scheduling). Tags: one note, all decks as Anki tags; build filtered decks by tag to study per deck without duplicates.",
+    ANKI_DECKMODE_DUPLICATES: "Duplicate note per deck",
+    ANKI_DECKMODE_TAGS: "Single note + tags (no duplicates)",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

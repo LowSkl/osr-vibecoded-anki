@@ -329,4 +329,9 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
         "Этим заметкам Anki больше нет карточки в Obsidian. Они оставлены; отметьте те, что хотите удалить, и подтвердите.",
     ANKI_ORPHAN_DELETE_SELECTED: "Удалить выбранные (${n})",
     ANKI_ORPHAN_DELETED: "Удалено осиротевших заметок Anki: ${n}.",
+    ANKI_SET_DECKMODE_NAME: "Карточки в нескольких деках Anki",
+    ANKI_SET_DECKMODE_DESC:
+        "Дубли: отдельная заметка Anki на каждую деку (независимое расписание). Теги: одна заметка, все деки как теги Anki; собирайте filtered decks по тегу, чтобы учить по декам без дублей.",
+    ANKI_DECKMODE_DUPLICATES: "Дубль заметки на каждую деку",
+    ANKI_DECKMODE_TAGS: "Одна заметка + теги (без дублей)",
 };
