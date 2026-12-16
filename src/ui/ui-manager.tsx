@@ -143,6 +143,7 @@ export class UIManager {
                 "note-review",
             );
         }
+        if (settings.showStatusBar) await this.statusBarManager.refreshStreak();
     }
 
     public registerSRFocusListener() {

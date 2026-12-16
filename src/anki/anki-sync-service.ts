@@ -261,7 +261,20 @@ export class AnkiSyncService {
                 const deckTags = tagMode
                     ? paths
                           .filter((x): x is TopicPath => x !== null)
-                          .map((x) => deckTag(x.path, draftOptions.stripRootTags))
+                          .flatMap((x) => {
+                              const stripped = deckTag(x.path, draftOptions.stripRootTags);
+                              const raw = x.path.join("::");
+                              const prefix = this.settings.ankiTagPrefix.trim();
+                              const managed =
+                                  stripped === ""
+                                      ? []
+                                      : [
+                                            prefix === ""
+                                                ? `deck::${stripped}`
+                                                : `${prefix}::deck::${stripped}`,
+                                        ];
+                              return raw === "" ? managed : [...managed, raw];
+                          })
                           .filter((t) => t.length > 0)
                     : [];
                 emit.forEach((tp, i) => {

@@ -334,4 +334,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
         "Дубли: отдельная заметка Anki на каждую деку (независимое расписание). Теги: одна заметка, все деки как теги Anki; собирайте filtered decks по тегу, чтобы учить по декам без дублей.",
     ANKI_DECKMODE_DUPLICATES: "Дубль заметки на каждую деку",
     ANKI_DECKMODE_TAGS: "Одна заметка + теги (без дублей)",
+    STATS_STREAK_TOOLTIP: "Текущий стрик повторений (дней подряд)",
+    STATS_STREAK_BADGE: "стрик ${n} дн.",
+    STATS_HEATMAP_YEAR_TITLE: "Активность повторений (год)",
+    STATS_HEATMAP_YEAR_DESC: "Повторений в день за последние 365 дней",
 };

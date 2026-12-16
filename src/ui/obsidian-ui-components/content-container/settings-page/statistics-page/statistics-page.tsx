@@ -74,6 +74,7 @@ export class StatisticsPage extends SettingsPage {
     private cardTypesChart: ChartComponent | null = null;
     private masteryChart: ChartComponent | null = null;
     private heatmapChart: ChartComponent | null = null;
+    private heatmapYearChart: ChartComponent | null = null;
     private masteryDeck = "";
     private noteStatsGrid: NoteStatsComponent | null = null;
 
@@ -123,6 +124,7 @@ export class StatisticsPage extends SettingsPage {
         if (this.cardTypesChart !== null) this.cardTypesChart.destroy();
         if (this.masteryChart !== null) this.masteryChart.destroy();
         if (this.heatmapChart !== null) this.heatmapChart.destroy();
+        if (this.heatmapYearChart !== null) this.heatmapYearChart.destroy();
         if (this.noteStatsGrid !== null) this.noteStatsGrid.destroy();
 
         this.forecastChart = null;
@@ -131,6 +133,7 @@ export class StatisticsPage extends SettingsPage {
         this.cardTypesChart = null;
         this.masteryChart = null;
         this.heatmapChart = null;
+        this.heatmapYearChart = null;
         this.noteStatsGrid = null;
 
         this.containerEl.empty();
@@ -378,6 +381,32 @@ export class StatisticsPage extends SettingsPage {
                     msg("STATS_HEATMAP_DESC"),
                     heatLabels,
                     heatData,
+                    msg("STATS_HEATMAP_SUMMARY", { streak, total: reviewLog.length }),
+                    msg("STATS_HEATMAP_SERIES"),
+                    t("DAYS"),
+                    t("COUNT"),
+                );
+            });
+
+        const yearLabels: string[] = [];
+        const yearData: number[] = [];
+        for (let i = 364; i >= 0; i--) {
+            const k = localKey(new Date(today.getTime() - i * dayMs));
+            yearLabels.push(k.slice(5));
+            yearData.push(perDay.get(k) ?? 0);
+        }
+        new SettingGroup(this.containerEl)
+            .setHeading(msg("STATS_HEATMAP_YEAR_TITLE"))
+            .addSetting((setting: Setting) => {
+                this.heatmapYearChart = new ChartComponent(
+                    setting.settingEl,
+                    "heatmapYearChart",
+                    "heatmapYearChartSummary",
+                    "bar",
+                    "",
+                    msg("STATS_HEATMAP_YEAR_DESC"),
+                    yearLabels,
+                    yearData,
                     msg("STATS_HEATMAP_SUMMARY", { streak, total: reviewLog.length }),
                     msg("STATS_HEATMAP_SERIES"),
                     t("DAYS"),

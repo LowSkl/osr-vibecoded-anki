@@ -339,6 +339,11 @@ export const EN_MESSAGES = {
         "Duplicates: one Anki note per deck (independent scheduling). Tags: one note, all decks as Anki tags; build filtered decks by tag to study per deck without duplicates.",
     ANKI_DECKMODE_DUPLICATES: "Duplicate note per deck",
     ANKI_DECKMODE_TAGS: "Single note + tags (no duplicates)",
+    // ---- Stats: streak badge + year heatmap ----
+    STATS_STREAK_TOOLTIP: "Current review streak (days in a row)",
+    STATS_STREAK_BADGE: "${n}d streak",
+    STATS_HEATMAP_YEAR_TITLE: "Review activity (year)",
+    STATS_HEATMAP_YEAR_DESC: "Reviews per day over the last 365 days",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

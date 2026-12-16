@@ -3,19 +3,15 @@ import { request } from "obsidian";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
-import { currentStreak } from "src/study/review-log";
-import { ReviewLogRecorder } from "src/study/review-log-recorder";
-import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
+import { currentStreak } from "src/study/review-log";
+import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import CounterStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/counter-statusbar-item";
 import TextStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/text-statusbar-item";
 
 export type StatusBarItemPurpose =
-    | "card-review"
-    | "note-review"
-    | "update-available"
-    | "review-streak";
+    "card-review" | "note-review" | "update-available" | "review-streak";
 export const StatusBarItemTypesArray: ReadonlyArray<StatusBarItemPurpose> = [
     "card-review",
     "note-review",
@@ -162,6 +158,16 @@ export default class StatusBarManager {
                         },
                     });
                     break;
+                case "review-streak":
+                    statusBarItem = new TextStatusBarItem(this.plugin, statusBarItemType, {
+                        icon: "lucide-flame",
+                        show: false,
+                        hideIcon: false,
+                        text: "",
+                        tooltip: msg("STATS_STREAK_TOOLTIP"),
+                        tooltipPosition: "top",
+                    });
+                    break;
                 case "update-available":
                     statusBarItem = new TextStatusBarItem(this.plugin, statusBarItemType, {
                         icon: "lucide-circle-arrow-up",
@@ -184,6 +190,16 @@ export default class StatusBarManager {
         ) {
             await this.checkAndUpdatePluginVersion();
         }
+    }
+
+    /** Shows the current review streak (days in a row) in the status bar. */
+    async refreshStreak(): Promise<void> {
+        const item = this.statusBarItems.find((i) => i.getStatusBarItemType() === "review-streak");
+        if (!item) return;
+        const streak = currentStreak(await ReviewLogRecorder.snapshot(), Date.now());
+        item.setText(msg("STATS_STREAK_BADGE", { n: streak }));
+        if (streak > 0) item.show();
+        else item.hide();
     }
 
     private async checkAndUpdatePluginVersion() {

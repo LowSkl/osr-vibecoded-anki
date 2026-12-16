@@ -79,7 +79,8 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
     fields[FIELD_SOURCE] = buildSourceHtml(input, options.includeContext);
 
     const ordered = contentFieldNames(input.type).map((name) => fields[name] ?? "");
-    const syncHash = hashToString(JSON.stringify([input.type, ordered]));
+    const tags = [...buildTags(input.noteBasename, options.tagPrefix), ...(input.extraTags ?? [])];
+    const syncHash = hashToString(JSON.stringify([input.type, ordered, tags]));
 
     return {
         ok: true,
@@ -92,7 +93,7 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
                 options.stripRootTags,
             ),
             fields,
-            tags: [...buildTags(input.noteBasename, options.tagPrefix), ...(input.extraTags ?? [])],
+            tags,
             media: dedupeMedia(media),
             syncHash,
             cardOrds,
