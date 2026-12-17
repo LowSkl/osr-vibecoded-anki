@@ -425,12 +425,15 @@ export class StatisticsPage extends SettingsPage {
             const setting = { settingEl: this.containerEl } as unknown as Setting;
             {
                 const grid = setting.settingEl.createDiv({ cls: "sr-heatmap" });
+                grid.setCssProps({ display: "flex", gap: "3px", "overflow-x": "auto" });
                 for (const week of weeks) {
                     const col = grid.createDiv({ cls: "sr-heatmap-week" });
+                    col.setCssProps({ display: "flex", "flex-direction": "column", gap: "3px" });
                     for (const cell of week) {
                         const el = col.createDiv({
                             cls: `sr-heatmap-cell sr-heatmap-l${cell.level}`,
                         });
+                        el.setCssProps({ width: "11px", height: "11px", "border-radius": "2px" });
                         if (!cell.inRange) el.addClass("sr-heatmap-out");
                         el.setAttr(
                             "title",

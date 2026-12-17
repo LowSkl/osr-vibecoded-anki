@@ -455,6 +455,11 @@ export class UIManager {
         const weak = weakDeckNames(profileRoot, log, Date.now());
         for (const d of leechDecks(log)) weak.add(d);
         if (weak.size === 0) {
+            // No accuracy data yet (or everything equally strong): fall back to all
+            // subjects so the session still runs instead of blocking the learner.
+            for (const sub of profileRoot.subdecks) weak.add(sub.deckName);
+        }
+        if (weak.size === 0) {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
             return;
         }
