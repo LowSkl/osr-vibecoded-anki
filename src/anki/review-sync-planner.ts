@@ -71,6 +71,9 @@ export function planReviewSync(
     ordOf: OrdLookup,
 ): ReviewSyncPlan {
     const revlog = parseRevlog(raw);
+    const newestAnki = new Map<number, number>();
+    for (const [cardId, revs] of revlog)
+        newestAnki.set(cardId, revs.length > 0 ? revs[revs.length - 1].id : 0);
     const ignored = new Set(state.ignoredRevlogIds);
     const plan: ReviewSyncPlan = {
         pull: [],
@@ -110,6 +113,12 @@ export function planReviewSync(
         const card = ord === undefined ? undefined : cardByKey.get(`${p.obsidianId}#${ord}`);
         if (!card) {
             plan.waiting.push(p);
+            continue;
+        }
+        // LWW: an Obsidian grade older than the newest Anki review is superseded; drop it
+        // (answerCards stamps "now", so pushing it would overwrite a newer Anki review).
+        if (p.at <= (newestAnki.get(card.cardId) ?? 0)) {
+            plan.discard.push(p);
             continue;
         }
         let item = pushByCard.get(card.cardId);
