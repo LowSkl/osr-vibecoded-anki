@@ -108,7 +108,7 @@ export function weakDeckNames(
         .sort((x, y) => x.a - y.a);
     const out = new Set<string>();
     for (const r of ranked) {
-        if (r.a < WEAK_ACCURACY_THRESHOLD && out.size < maxDecks) out.add(r.name);
+        if (out.size < maxDecks) out.add(r.name);
     }
     return out;
 }

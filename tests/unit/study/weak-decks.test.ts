@@ -19,10 +19,12 @@ describe("weakDeckNames", () => {
         expect([...weak]).toEqual(["b", "c"]);
     });
 
-    test("high-accuracy decks are not weak", () => {
+    test("picks the relatively weaker deck when capped to 1", () => {
         const tree = new Deck("root", null);
-        tree.getOrCreateDeck(new TopicPath(["a"]));
-        expect(weakDeckNames(tree, [e("a", 3), e("a", 3)], 0).size).toBe(0);
+        tree.getOrCreateDeck(new TopicPath(["good"]));
+        tree.getOrCreateDeck(new TopicPath(["bad"]));
+        const log = [e("good", 3), e("good", 3), e("bad", 1)];
+        expect([...weakDeckNames(tree, log, 0, 1)]).toEqual(["bad"]);
     });
 
     test("no log -> no weak decks", () => {

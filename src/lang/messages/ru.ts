@@ -342,4 +342,10 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STATS_HEATMAP_CAL_DESC:
         "Каждый квадрат — день; зеленее = больше повторений (последние 365 дней).",
     STATS_HEATMAP_CELL: "${date}: повторений ${count}",
+    BADGE_STREAK3: "Бадж: стрик 3 дня!",
+    BADGE_STREAK7: "Бадж: стрик 7 дней!",
+    BADGE_STREAK30: "Бадж: стрик 30 дней!",
+    BADGE_REVIEWS100: "Бадж: 100 повторений!",
+    BADGE_REVIEWS1000: "Бадж: 1000 повторений!",
+    BADGE_DAY10: "Бадж: 10 повторений за день!",
 };

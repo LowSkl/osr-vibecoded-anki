@@ -1,4 +1,4 @@
-import { Plugin } from "obsidian";
+import { Notice, Plugin } from "obsidian";
 
 import { CommandManager } from "src/command-manager";
 import { DataManager } from "src/data/data-manager";
@@ -9,9 +9,11 @@ import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { LocaleManagerInstance } from "src/lang/locale-manager";
 import { setTranslator } from "src/lang/messages/translate";
+import { msg } from "src/lang/messages/translate";
 import { NextNoteReviewHandler } from "src/note/next-note-review-handler";
 import { NoteReviewQueue } from "src/note/note-review-queue";
 import { ReminderManager } from "src/scheduling/reminder-manager";
+import { BADGES, earnedBadges } from "src/study/badges";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { REVIEW_QUEUE_VIEW_TYPE } from "src/ui/obsidian-ui-components/item-views/review-queue-list-view";
 import { UIManager } from "src/ui/ui-manager";
@@ -50,6 +52,19 @@ export default class SRPlugin extends Plugin {
                     pluginDataManager.pluginData.reviewLog = log;
                     await pluginDataManager.savePluginData();
                 },
+            });
+            ReviewLogRecorder.setListener((log) => {
+                if (!settingsManager.settings.gamificationEnabled) return;
+                const earned = earnedBadges(log, Date.now());
+                const known = new Set(pluginDataManager.pluginData.gamificationEarned ?? []);
+                const fresh = earned.filter((id) => !known.has(id));
+                if (fresh.length === 0) return;
+                pluginDataManager.pluginData.gamificationEarned = [...known, ...fresh];
+                void pluginDataManager.savePluginData();
+                for (const id of fresh) {
+                    const b = BADGES.find((x) => x.id === id);
+                    if (b) new Notice(`${b.icon} ${msg(b.titleKey)}`, 6000);
+                }
             });
             const uiManager = new UIManager(this, settingsManager);
             this.uiManager = uiManager;

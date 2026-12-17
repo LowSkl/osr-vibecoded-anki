@@ -416,10 +416,14 @@ export class StatisticsPage extends SettingsPage {
             });
 
         const weeks = buildYearHeatmap(reviewLog, Date.now());
-        new SettingGroup(this.containerEl)
-            .setHeading(msg("STATS_HEATMAP_CAL_TITLE"))
-            .addSetting((setting: Setting) => {
-                setting.setDesc(msg("STATS_HEATMAP_CAL_DESC"));
+        this.containerEl.createEl("h4", { text: msg("STATS_HEATMAP_CAL_TITLE") });
+        this.containerEl.createDiv({
+            cls: "setting-item-description",
+            text: msg("STATS_HEATMAP_CAL_DESC"),
+        });
+        {
+            const setting = { settingEl: this.containerEl } as unknown as Setting;
+            {
                 const grid = setting.settingEl.createDiv({ cls: "sr-heatmap" });
                 for (const week of weeks) {
                     const col = grid.createDiv({ cls: "sr-heatmap-week" });
@@ -434,7 +438,8 @@ export class StatisticsPage extends SettingsPage {
                         );
                     }
                 }
-            });
+            }
+        }
 
         const noteEases = mapRecord(
             SRAlgorithm.getInstance().noteStats().dict,

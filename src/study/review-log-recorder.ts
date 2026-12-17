@@ -25,9 +25,11 @@ function gradeOf(response: ReviewResponse): LogGrade | null {
 }
 
 function topLevelDeck(deck: Deck | null): string {
-    let d = deck;
-    while (d && !d.isRootDeck && d.parent) d = d.parent;
-    return d && !d.isRootDeck ? d.deckName : "";
+    if (!deck) return "";
+    const path = deck.getTopicPath().path;
+    // group by subject (level under the flashcards wrapper), not the wrapper itself
+    if (path.length > 1 && path[0] === "flashcards") return path[1];
+    return path[0] ?? "";
 }
 
 /** Process-wide recorder; a no-op until the plugin installs an IO. Never throws into review. */
@@ -37,6 +39,10 @@ export class ReviewLogRecorder {
 
     static install(io: ReviewLogIO): void {
         this.io = io;
+    }
+    private static listener: ((log: ReviewLogEntry[]) => void) | null = null;
+    static setListener(fn: (log: ReviewLogEntry[]) => void): void {
+        this.listener = fn;
     }
     static uninstall(): void {
         this.io = null;
@@ -51,7 +57,9 @@ export class ReviewLogRecorder {
         this.queue = this.queue
             .then(async () => {
                 const current = parseLog(await io.read());
-                await io.write(appendEntry(current, entry));
+                const next = appendEntry(current, entry);
+                await io.write(next);
+                this.listener?.(next);
             })
             .catch((): void => undefined);
     }

@@ -348,6 +348,13 @@ export const EN_MESSAGES = {
     STATS_HEATMAP_CAL_TITLE: "Review calendar",
     STATS_HEATMAP_CAL_DESC: "Each square is a day; greener = more reviews (last 365 days).",
     STATS_HEATMAP_CELL: "${date}: ${count} review(s)",
+    // ---- Gamification badges ----
+    BADGE_STREAK3: "Badge: 3-day streak!",
+    BADGE_STREAK7: "Badge: 7-day streak!",
+    BADGE_STREAK30: "Badge: 30-day streak!",
+    BADGE_REVIEWS100: "Badge: 100 reviews!",
+    BADGE_REVIEWS1000: "Badge: 1000 reviews!",
+    BADGE_DAY10: "Badge: 10 reviews today!",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

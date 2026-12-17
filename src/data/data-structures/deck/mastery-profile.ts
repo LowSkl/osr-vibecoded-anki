@@ -97,6 +97,7 @@ function merge(axes: MasteryAxis[], name: string): MasteryAxis {
  * decks get their own axis; the tail is merged into one "other" axis so the radar stays readable.
  */
 export function buildMasteryProfile(root: Deck, otherLabel: string, maxAxes = 12): MasteryProfile {
+    if (root.subdecks.length === 1 && root.subdecks[0].subdecks.length > 0) root = root.subdecks[0];
     const decks = root.subdecks.length > 0 ? root.subdecks : [root];
     const axes = decks.map(axisFor).sort((a, b) => b.total - a.total);
 

@@ -30,6 +30,7 @@ export interface PluginData {
     historyDeck: string | null;
     scheduleData: ISerializedScheduleData;
     reviewLog: ReviewLogEntry[];
+    gamificationEarned: string[];
 }
 
 export const DEFAULT_DATA: PluginData = {
@@ -43,4 +44,5 @@ export const DEFAULT_DATA: PluginData = {
         cardSchedules: {},
     },
     reviewLog: [],
+    gamificationEarned: [],
 };

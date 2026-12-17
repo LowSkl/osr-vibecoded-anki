@@ -103,6 +103,7 @@ export interface SRSettings {
     // study modes
     typeInAnswer: boolean;
     typeInAnswerAiAuto: boolean;
+    gamificationEnabled: boolean;
 
     // local AI (Ollama)
     ollamaUrl: string;
@@ -220,6 +221,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
     // study modes
     typeInAnswer: false,
     typeInAnswerAiAuto: false,
+    gamificationEnabled: true,
 
     // local AI (Ollama)
     ollamaUrl: "http://127.0.0.1:11434",

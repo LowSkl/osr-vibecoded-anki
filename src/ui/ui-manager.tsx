@@ -447,14 +447,19 @@ export class UIManager {
         await this.plugin.dataManager.sync();
         const osrCore = this.plugin.dataManager.osrCore;
         const log = await ReviewLogRecorder.snapshot();
-        const weak = weakDeckNames(osrCore.reviewableDeckTree, log, Date.now());
+        const profileRoot =
+            osrCore.reviewableDeckTree.subdecks.length === 1 &&
+            osrCore.reviewableDeckTree.subdecks[0].subdecks.length > 0
+                ? osrCore.reviewableDeckTree.subdecks[0]
+                : osrCore.reviewableDeckTree;
+        const weak = weakDeckNames(profileRoot, log, Date.now());
         for (const d of leechDecks(log)) weak.add(d);
         if (weak.size === 0) {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
             return;
         }
         const full = new Deck("root", null);
-        for (const sub of osrCore.reviewableDeckTree.subdecks) {
+        for (const sub of profileRoot.subdecks) {
             if (weak.has(sub.deckName))
                 full.subdecks.push(sub.copyWithRepItemFilter(() => true, full));
         }
