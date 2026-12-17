@@ -126,3 +126,11 @@ export function currentStreak(log: ReviewLogEntry[], now: number): number {
     }
     return streak;
 }
+
+/** Top-level decks that contain at least one leech card. */
+export function leechDecks(log: ReviewLogEntry[]): Set<string> {
+    const leech = leechKeys(log);
+    const out = new Set<string>();
+    for (const e of log) if (leech.has(e.key) && e.deck !== "") out.add(e.deck);
+    return out;
+}

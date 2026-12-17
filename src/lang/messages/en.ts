@@ -344,6 +344,10 @@ export const EN_MESSAGES = {
     STATS_STREAK_BADGE: "${n}d streak",
     STATS_HEATMAP_YEAR_TITLE: "Review activity (year)",
     STATS_HEATMAP_YEAR_DESC: "Reviews per day over the last 365 days",
+    // ---- Stats: calendar heatmap ----
+    STATS_HEATMAP_CAL_TITLE: "Review calendar",
+    STATS_HEATMAP_CAL_DESC: "Each square is a day; greener = more reviews (last 365 days).",
+    STATS_HEATMAP_CELL: "${date}: ${count} review(s)",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof EN_MESSAGES;

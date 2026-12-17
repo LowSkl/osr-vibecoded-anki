@@ -1349,6 +1349,38 @@ th.gridjs-th:last-child {
 .sr-mastery-table td {
   padding: 3px 8px;
 }
+.sr-heatmap {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+.sr-heatmap-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sr-heatmap-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--background-modifier-border);
+}
+.sr-heatmap-l1 {
+  background: #9be9a8;
+}
+.sr-heatmap-l2 {
+  background: #40c463;
+}
+.sr-heatmap-l3 {
+  background: #30a14e;
+}
+.sr-heatmap-l4 {
+  background: #216e39;
+}
+.sr-heatmap-out {
+  opacity: 0.25;
+}
 
 /* src/ui/obsidian-ui-components/item-views/review-queue-list-view.css */
 .sr-note-review-page {

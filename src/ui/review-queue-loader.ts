@@ -25,6 +25,7 @@ export class ReviewQueueLoader {
     private singleNote: TFile | null = null;
     private reviewMode: FlashcardReviewMode;
     private deckTreeOverride: { full: Deck; remaining: Deck } | null = null;
+    private orderOverride: IIteratorOrder | null = null;
 
     constructor(
         plugin: SRPlugin,
@@ -53,6 +54,11 @@ export class ReviewQueueLoader {
     /** Review a caller-built tree (e.g. a weak-deck session) instead of the whole vault. */
     setDeckTreeOverride(full: Deck, remaining: Deck): void {
         this.deckTreeOverride = { full, remaining };
+    }
+
+    /** Force an iterator order (e.g. interleaving for the smart session). */
+    setIteratorOrder(order: IIteratorOrder): void {
+        this.orderOverride = order;
     }
 
     public async loadReviewQueue(): Promise<IFlashcardReviewSequencer> {
@@ -138,6 +144,7 @@ export class ReviewQueueLoader {
     }
 
     private createDeckTreeIterator(settings: SRSettings): IDeckTreeIterator {
+        if (this.orderOverride !== null) return new DeckTreeIterator(this.orderOverride, null);
         let cardOrder: RepItemOrder =
             RepItemOrder[settings.flashcardCardOrder as keyof typeof RepItemOrder];
         if (cardOrder === undefined) cardOrder = RepItemOrder.DueFirstSequential;

@@ -338,4 +338,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STATS_STREAK_BADGE: "стрик ${n} дн.",
     STATS_HEATMAP_YEAR_TITLE: "Активность повторений (год)",
     STATS_HEATMAP_YEAR_DESC: "Повторений в день за последние 365 дней",
+    STATS_HEATMAP_CAL_TITLE: "Календарь повторений",
+    STATS_HEATMAP_CAL_DESC:
+        "Каждый квадрат — день; зеленее = больше повторений (последние 365 дней).",
+    STATS_HEATMAP_CELL: "${date}: повторений ${count}",
 };

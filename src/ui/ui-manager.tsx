@@ -3,6 +3,7 @@ import { Menu, MenuItem, Notice, Platform, TAbstractFile, TFile, WorkspaceLeaf }
 
 import { DataStore } from "src/data/data-store/base/data-store";
 import { Deck, DeckTreeFilter } from "src/data/data-structures/deck/deck";
+import { DeckOrder, RepItemOrder } from "src/data/data-structures/deck/deck-tree-iterator";
 import { SettingsManager } from "src/data/settings-manager";
 import { appIcon } from "src/icons/app-icon";
 import { t } from "src/lang/helpers";
@@ -10,7 +11,7 @@ import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { RepItemState, ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
-import { weakDeckNames } from "src/study/review-log";
+import { leechDecks, weakDeckNames } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import ContentManager from "src/ui/obsidian-ui-components/content-container/content-manager";
 import { SRTabView } from "src/ui/obsidian-ui-components/item-views/sr-tab-view";
@@ -447,6 +448,7 @@ export class UIManager {
         const osrCore = this.plugin.dataManager.osrCore;
         const log = await ReviewLogRecorder.snapshot();
         const weak = weakDeckNames(osrCore.reviewableDeckTree, log, Date.now());
+        for (const d of leechDecks(log)) weak.add(d);
         if (weak.size === 0) {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
             return;
@@ -468,6 +470,11 @@ export class UIManager {
             FlashcardReviewMode.Review,
         );
         loader.setDeckTreeOverride(full, remaining);
+        // Interleave: each next card comes from a random weak deck, not deck-by-deck.
+        loader.setIteratorOrder({
+            deckOrder: DeckOrder.PrevDeckComplete_Sequential,
+            repItemOrder: RepItemOrder.EveryCardRandomDeckAndCard,
+        });
         const settings = this.settingsManager.settings;
         const isMobile = Platform.isMobile || EmulatedPlatform().isMobile;
         const openInNewTab =

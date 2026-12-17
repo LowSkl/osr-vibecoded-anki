@@ -35,6 +35,7 @@ import SRPlugin from "src/main";
 import { RepItemState } from "src/scheduling/algorithms/base/repetition-item";
 import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
 import { textInterval } from "src/scheduling/algorithms/osr/note-scheduling";
+import { buildYearHeatmap } from "src/study/heatmap";
 import { accuracyByDeck } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
@@ -412,6 +413,27 @@ export class StatisticsPage extends SettingsPage {
                     t("DAYS"),
                     t("COUNT"),
                 );
+            });
+
+        const weeks = buildYearHeatmap(reviewLog, Date.now());
+        new SettingGroup(this.containerEl)
+            .setHeading(msg("STATS_HEATMAP_CAL_TITLE"))
+            .addSetting((setting: Setting) => {
+                setting.setDesc(msg("STATS_HEATMAP_CAL_DESC"));
+                const grid = setting.settingEl.createDiv({ cls: "sr-heatmap" });
+                for (const week of weeks) {
+                    const col = grid.createDiv({ cls: "sr-heatmap-week" });
+                    for (const cell of week) {
+                        const el = col.createDiv({
+                            cls: `sr-heatmap-cell sr-heatmap-l${cell.level}`,
+                        });
+                        if (!cell.inRange) el.addClass("sr-heatmap-out");
+                        el.setAttr(
+                            "title",
+                            msg("STATS_HEATMAP_CELL", { date: cell.date, count: cell.count }),
+                        );
+                    }
+                }
             });
 
         const noteEases = mapRecord(
