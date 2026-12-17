@@ -6,6 +6,7 @@ describe("LWW push", () => {
         const cards = [{ cardId: 1, obsidianId: "id", ord: 0 }];
         const raw = new Map([[1, [{ id: 100, type: 1, ease: 3 }]]]);
         const state: ReviewSyncState = {
+            version: 1,
             watermark: 0,
             ignoredRevlogIds: [],
             pending: [

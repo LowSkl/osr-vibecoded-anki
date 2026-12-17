@@ -159,8 +159,8 @@ describe("runReviewSync", () => {
 
     test("dry run reports counts and changes nothing", async () => {
         const { fake, store, io, applied, run, cardOf } = await setup([draft("a")]);
-        fake.reviewInAnki(cardOf("a"), 3);
-        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: 1 });
+        const rid = fake.reviewInAnki(cardOf("a"), 3);
+        await store.addPending({ obsidianId: "a", cardIdx: 0, grade: 3, at: rid + 1 });
         const before = io.text;
         const answersBefore = fake.calls.filter((c) => c === "answerCards").length;
 
@@ -261,11 +261,11 @@ describe("runReviewSync", () => {
     test("reversed notes map each side to its own Anki card", async () => {
         const { fake, store, applied, run, cardOf } = await setup([draft("r", "reversed")]);
         expect(cardOf("r", 0) === cardOf("r", 1)).toBe(false);
-        fake.reviewInAnki(cardOf("r", 1), 3);
+        const rid = fake.reviewInAnki(cardOf("r", 1), 3);
         await run();
         expect(applied[0].ord).toBe(1);
 
-        await store.addPending({ obsidianId: "r", cardIdx: 1, grade: 2, at: 5 });
+        await store.addPending({ obsidianId: "r", cardIdx: 1, grade: 2, at: rid + 1 });
         await run();
         expect(fake.revlog.get(cardOf("r", 1)).some((e) => e.ease === 2)).toBe(true);
         expect((fake.revlog.get(cardOf("r", 0)) ?? []).length).toBe(0);
