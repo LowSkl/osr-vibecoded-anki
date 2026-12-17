@@ -433,7 +433,19 @@ export class StatisticsPage extends SettingsPage {
                         const el = col.createDiv({
                             cls: `sr-heatmap-cell sr-heatmap-l${cell.level}`,
                         });
-                        el.setCssProps({ width: "11px", height: "11px", "border-radius": "2px" });
+                        const palette = [
+                            "var(--background-modifier-border)",
+                            "#9be9a8",
+                            "#40c463",
+                            "#30a14e",
+                            "#216e39",
+                        ];
+                        el.setCssProps({
+                            width: "11px",
+                            height: "11px",
+                            "border-radius": "2px",
+                            background: palette[cell.level],
+                        });
                         if (!cell.inRange) el.addClass("sr-heatmap-out");
                         el.setAttr(
                             "title",

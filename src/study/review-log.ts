@@ -102,7 +102,9 @@ export function weakDeckNames(
     maxDecks = 3,
 ): Set<string> {
     const acc = accuracyByDeck(log, now);
-    const ranked = tree.subdecks
+    const candidates = [...tree.subdecks];
+    if (tree.newRepItems.length > 0 || tree.dueRepItems.length > 0) candidates.push(tree);
+    const ranked = candidates
         .map((d) => ({ name: d.deckName, a: acc.get(d.deckName) }))
         .filter((x): x is { name: string; a: number } => x.a !== undefined)
         .sort((x, y) => x.a - y.a);

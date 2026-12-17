@@ -458,15 +458,27 @@ export class UIManager {
             // No accuracy data yet (or everything equally strong): fall back to all
             // subjects so the session still runs instead of blocking the learner.
             for (const sub of profileRoot.subdecks) weak.add(sub.deckName);
+            if (profileRoot.newRepItems.length > 0 || profileRoot.dueRepItems.length > 0)
+                weak.add(profileRoot.deckName);
         }
         if (weak.size === 0) {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
             return;
         }
         const full = new Deck("root", null);
-        for (const sub of profileRoot.subdecks) {
-            if (weak.has(sub.deckName))
+        const buckets = [...profileRoot.subdecks];
+        if (profileRoot.newRepItems.length > 0 || profileRoot.dueRepItems.length > 0)
+            buckets.push(profileRoot);
+        for (const sub of buckets) {
+            if (!weak.has(sub.deckName)) continue;
+            if (sub === profileRoot) {
+                const own = new Deck(sub.deckName, full);
+                own.newRepItems = [...sub.newRepItems];
+                own.dueRepItems = [...sub.dueRepItems];
+                full.subdecks.push(own);
+            } else {
                 full.subdecks.push(sub.copyWithRepItemFilter(() => true, full));
+            }
         }
         const remaining = DeckTreeFilter.filterForRemainingRepItems(
             osrCore.questionPostponementList,
