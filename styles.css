@@ -1501,6 +1501,28 @@ th.gridjs-th:last-child {
   font-size: 11px;
   color: var(--text-muted);
 }
+.sr-heatmap-selected {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.sr-heatmap-detail {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.sr-heatmap-detail-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sr-heatmap-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sr-heatmap-chip {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--background-modifier-hover);
+}
 
 /* src/ui/obsidian-ui-components/item-views/review-queue-list-view.css */
 .sr-note-review-page {

@@ -44,7 +44,7 @@ import {
     sanitizeCustomBadges,
 } from "src/study/badges";
 import { GameStateHolder, MAX_FREEZES, reviewsToday, streakNow } from "src/study/gamification";
-import { buildYearHeatmap } from "src/study/heatmap";
+import { buildYearHeatmap, dayKey } from "src/study/heatmap";
 import { accuracyByDeck, ReviewLogEntry } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
@@ -603,7 +603,32 @@ export class StatisticsPage extends SettingsPage {
             }
             return 31;
         };
+        const detail = this.containerEl.createDiv({ cls: "sr-heatmap-detail" });
+        const showDay = (date: string): void => {
+            detail.empty();
+            const entries = reviewLog.filter((e) => dayKey(new Date(e.at)) === date);
+            if (entries.length === 0) {
+                detail.createDiv({ text: msg("STATS_HEATMAP_DAY_EMPTY", { date }) });
+                return;
+            }
+            const real = entries.filter((e) => !e.bf);
+            const acc =
+                real.length > 0
+                    ? Math.round((real.filter((e) => e.grade >= 3).length / real.length) * 100)
+                    : 100;
+            detail.createDiv({
+                cls: "sr-heatmap-detail-title",
+                text: msg("STATS_HEATMAP_DAY", { date, count: entries.length, acc }),
+            });
+            const byDeck = new Map<string, number>();
+            for (const e of entries)
+                byDeck.set(e.deck || "—", (byDeck.get(e.deck || "—") ?? 0) + 1);
+            const chips = detail.createDiv({ cls: "sr-heatmap-detail-chips" });
+            for (const [deck, n] of [...byDeck.entries()].sort((a, b) => b[1] - a[1]))
+                chips.createSpan({ cls: "sr-heatmap-chip", text: `${deck} · ${n}` });
+        };
         const drawCalendar = (period: string): void => {
+            detail.empty();
             grid.empty();
             let prevMonth = -1;
             for (const week of buildYearHeatmap(reviewLog, Date.now(), periodDays(period))) {
@@ -642,6 +667,16 @@ export class StatisticsPage extends SettingsPage {
                         "title",
                         msg("STATS_HEATMAP_CELL", { date: cell.date, count: cell.count }),
                     );
+                    if (cell.inRange) {
+                        el.setCssProps({ cursor: "pointer" });
+                        el.addEventListener("click", () => {
+                            grid.querySelectorAll(".sr-heatmap-selected").forEach((n) =>
+                                n.removeClass("sr-heatmap-selected"),
+                            );
+                            el.addClass("sr-heatmap-selected");
+                            showDay(cell.date);
+                        });
+                    }
                 }
             }
         };

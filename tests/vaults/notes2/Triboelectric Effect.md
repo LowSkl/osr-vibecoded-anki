@@ -10,8 +10,8 @@ The triboelectric effect describes electric charge transfer between two objects 
 
 It can occur with different materials, such as:
 
--   the sole of a shoe on a carpet
--   balloon rubbing against sweater
+- the sole of a shoe on a carpet
+- balloon rubbing against sweater
 
 (also known as triboelectricity, triboelectric charging, triboelectrification, or tribocharging)
 

@@ -17,7 +17,8 @@ export function heatLevel(count: number): 0 | 1 | 2 | 3 | 4 {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dayKey = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** GitHub-style year grid: columns = weeks (Mon..Sun), rows = 7 days. */
 export function buildYearHeatmap(log: ReviewLogEntry[], now: number, days = 365): HeatCell[][] {
@@ -28,7 +29,7 @@ export function buildYearHeatmap(log: ReviewLogEntry[], now: number, days = 365)
     const gridStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - dow);
     const counts = new Map<string, number>();
     for (const e of log) {
-        const k = key(new Date(e.at));
+        const k = dayKey(new Date(e.at));
         counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     const weeks: HeatCell[][] = [];
@@ -47,8 +48,8 @@ export function buildYearHeatmap(log: ReviewLogEntry[], now: number, days = 365)
                 weekStart.getDate() + r,
             );
             const inRange = d.getTime() >= start.getTime() && d.getTime() <= end.getTime();
-            const c = inRange ? (counts.get(key(d)) ?? 0) : 0;
-            week.push({ date: key(d), count: c, level: inRange ? heatLevel(c) : 0, inRange });
+            const c = inRange ? (counts.get(dayKey(d)) ?? 0) : 0;
+            week.push({ date: dayKey(d), count: c, level: inRange ? heatLevel(c) : 0, inRange });
         }
         weeks.push(week);
     }

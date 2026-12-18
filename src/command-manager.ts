@@ -502,6 +502,15 @@ export class CommandManager {
         });
 
         this.plugin.addCommand({
+            id: "srs-review-leech-cards",
+            name: msg("STUDY_CMD_LEECH"),
+            callback: async () => {
+                if (!this.plugin.isInitialized) return;
+                await this.uiManager.openWeakCardsSession({ kind: "leech" });
+            },
+        });
+
+        this.plugin.addCommand({
             id: "srs-poem-active-note",
             name: msg("STUDY_CMD_POEM"),
             repeatable: false,

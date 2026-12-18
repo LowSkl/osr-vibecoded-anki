@@ -71,6 +71,9 @@ deck and card_ mixes cards of all decks instead of finishing one topic at a time
 
 In the poem trainer you can now **start from any line** (useful for learning a long text in parts), tick
 **Strict** to require exact characters (case and punctuation included), and press **Hint: first word**.
-A line recalled with a hint is accepted but does not count towards the exact score.
+The hint button has two levels: the first word, then the first letter of every word. A line recalled with
+a hint is accepted but does not count towards the exact score. **Show only the previous line** hides the
+rest of the text so each line is recalled from the one before it. After a wrong line, your answer is
+shown word by word (matching words in green) with the words you missed.
 
 See also [Gamification](gamification.md) for the smart session, daily goal and badges.

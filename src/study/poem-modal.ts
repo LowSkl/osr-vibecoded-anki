@@ -15,7 +15,8 @@ export class PoemModal extends Modal {
     private idx = 0;
     private correct = 0;
     private revealed = false;
-    private hinted = false;
+    private hintLevel = 0;
+    private cueOnly = false;
     private startIdx = 0;
     private strict = false;
 
@@ -79,9 +80,17 @@ export class PoemModal extends Modal {
                 this.strict = box.checked;
             });
             lbl.createSpan({ text: ` ${msg("STUDY_POEM_STRICT")}` });
+            const lbl2 = opts.createEl("label");
+            const box2 = lbl2.createEl("input", { attr: { type: "checkbox" } });
+            box2.checked = this.cueOnly;
+            box2.addEventListener("change", () => {
+                this.cueOnly = box2.checked;
+                this.draw();
+            });
+            lbl2.createSpan({ text: ` ${msg("STUDY_POEM_CUE")}` });
         }
         const done = contentEl.createDiv({ cls: "sr-blurt-markup" });
-        for (let i = 0; i < this.idx; i++)
+        for (let i = this.cueOnly ? Math.max(0, this.idx - 1) : 0; i < this.idx; i++)
             done.createDiv({ cls: "sr-blurt-unit", text: this.lines[i] });
         const target = contentEl.createDiv({ cls: "sr-blurt-unit" });
         target.createSpan({
@@ -95,6 +104,7 @@ export class PoemModal extends Modal {
         const row = contentEl.createDiv({ cls: "sr-blurt-row" });
         const check = row.createEl("button", { cls: "mod-cta", text: msg("STUDY_POEM_CHECK") });
         const hint = row.createEl("button", { text: msg("STUDY_POEM_HINT_BTN") });
+        const hintBox = contentEl.createDiv({ cls: "sr-blurt-hint" });
         const next = row.createEl("button", { text: msg("STUDY_POEM_NEXT") });
         next.disabled = true;
         const feedback = contentEl.createDiv({ cls: "sr-blurt-help" });
@@ -108,21 +118,46 @@ export class PoemModal extends Modal {
                 : cmp !== null && cmp.exact;
             // a line recalled with a hint is shown as right but does not count as "exact"
             const ok = exact;
-            if (ok && !this.hinted) this.correct++;
-            feedback.setText(
-                ok
-                    ? msg("STUDY_VERDICT_MATCH")
-                    : `${msg("STUDY_VERDICT_WRONG")} → ${this.lines[this.idx]}`,
-            );
+            if (ok && this.hintLevel === 0) this.correct++;
+            feedback.empty();
+            if (ok) {
+                feedback.setText(msg("STUDY_VERDICT_MATCH"));
+            } else {
+                feedback.createDiv({
+                    text: `${msg("STUDY_VERDICT_WRONG")} → ${this.lines[this.idx]}`,
+                });
+                if (cmp !== null && input.value.trim() !== "") {
+                    const typed = feedback.createDiv({ cls: "sr-blurt-markup" });
+                    for (const seg of cmp.typedSegments)
+                        typed.createSpan({
+                            cls:
+                                seg.kind === "same"
+                                    ? "sr-blurt-seg-recalled"
+                                    : "sr-blurt-seg-other",
+                            text: `${seg.text} `,
+                        });
+                    if (cmp.missingWords.length > 0)
+                        feedback.createDiv({
+                            cls: "sr-blurt-seg-missing",
+                            text: msg("STUDY_POEM_MISSING", { words: cmp.missingWords.join(" ") }),
+                        });
+                }
+            }
             input.disabled = true;
             check.disabled = true;
             next.disabled = false;
             next.focus();
         };
         hint.addEventListener("click", () => {
-            this.hinted = true;
-            const w = this.lines[this.idx].split(/\s+/)[0];
-            if (input.value.trim() === "") input.value = `${w} `;
+            const words = this.lines[this.idx].split(/\s+/);
+            this.hintLevel = Math.min(2, this.hintLevel + 1);
+            hintBox.setText(
+                this.hintLevel === 1
+                    ? `${words[0]} …`
+                    : words.map((w) => `${Array.from(w)[0] ?? ""}…`).join(" "),
+            );
+            hint.setText(msg("STUDY_POEM_HINT_2"));
+            hint.disabled = this.hintLevel >= 2;
             input.focus();
         });
         check.addEventListener("click", submit);
@@ -140,7 +175,7 @@ export class PoemModal extends Modal {
     private advance(): void {
         this.idx++;
         this.revealed = false;
-        this.hinted = false;
+        this.hintLevel = 0;
         this.draw();
     }
 
@@ -158,7 +193,7 @@ export class PoemModal extends Modal {
             this.idx = this.startIdx;
             this.correct = 0;
             this.revealed = false;
-            this.hinted = false;
+            this.hintLevel = 0;
             this.draw();
         });
         this.closeButton(row);

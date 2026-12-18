@@ -52,10 +52,16 @@ lowest, plus any deck that contains leeches, and takes cards from those decks in
 
 - **Smart session size** (Statistics → Gamification): the maximum number of cards, `0` for no limit.
   Leeches are always taken first, the rest is random.
-- When the session ends, a summary shows how many cards you did, your accuracy, the minutes spent and
-  the decks that need more work.
+- When the session ends, a summary shows how many cards you did, your accuracy, the minutes spent, the
+  decks that need more work and the cards you missed.
+- **Repeat mistakes** (button in the summary) starts a cram-style round with only the cards you failed:
+  it never changes their schedule, so practising them again cannot inflate their intervals.
+
+Command: **Review leech cards (cards you keep failing)** starts a session with only the due leech cards
+(4 or more _Again_ in a row), taken from every deck.
 
 ## Calendar
 
 The review calendar follows the **period** dropdown of the statistics page (month, quarter, year,
-lifetime). Month labels sit above the columns and a legend explains the colours.
+lifetime). Month labels sit above the columns and a legend explains the colours. Click a day to see how
+many reviews you did, how many were correct and which decks they belonged to.

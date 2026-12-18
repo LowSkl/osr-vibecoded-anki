@@ -38,6 +38,9 @@ import EmulatedPlatform from "src/utils/platform-detector";
  *
  * @type {ReadonlyArray<UIState>}
  */
+export type SmartSessionMode =
+    { kind: "weak" } | { kind: "leech" } | { kind: "retry"; keys: Set<string> };
+
 export enum UIState {
     Closed,
     DeckList,
@@ -209,7 +212,9 @@ export class UIManager {
             const since = this.weakSessionStart;
             this.weakSessionStart = null;
             void ReviewLogRecorder.snapshot().then((log) => {
-                new SessionSummaryModal(this.plugin.app, log, since).open();
+                new SessionSummaryModal(this.plugin.app, log, since, (keys) => {
+                    void this.openWeakCardsSession({ kind: "retry", keys });
+                }).open();
             });
         }
     }
@@ -455,8 +460,13 @@ export class UIManager {
         this.focusObsidianWindow();
     }
 
-    /** Interleaved review of the weakest decks (lowest decayed accuracy). */
-    public async openWeakCardsSession(): Promise<void> {
+    /**
+     * Smart sessions.
+     *  - weak:  interleaved review of the weakest decks (lowest decayed accuracy) + leech decks
+     *  - leech: only the due cards the learner keeps failing
+     *  - retry: cram-style repeat of cards failed in the last smart session (no scheduling changes)
+     */
+    public async openWeakCardsSession(mode: SmartSessionMode = { kind: "weak" }): Promise<void> {
         if (this.plugin.dataManager.osrCore === null)
             throw new Error("SR plugin or OSR app core not initialized!!!");
         if (this.plugin.dataManager.syncLock) return;
@@ -469,14 +479,28 @@ export class UIManager {
             osrCore.reviewableDeckTree.subdecks[0].subdecks.length > 0
                 ? osrCore.reviewableDeckTree.subdecks[0]
                 : osrCore.reviewableDeckTree;
-        const weak = weakDeckNames(profileRoot, log, Date.now());
-        for (const d of leechDecks(log)) weak.add(d);
-        if (weak.size === 0) {
-            // No accuracy data yet (or everything equally strong): fall back to all
-            // subjects so the session still runs instead of blocking the learner.
+
+        const keyOf = (c: RepetitionItem): string => {
+            const card = c as Card;
+            return cardKeyOf(card.question.note.filePath, card.cardIdx, card.front);
+        };
+        let predicate: (c: RepetitionItem) => boolean = () => true;
+        const weak = new Set<string>();
+        if (mode.kind === "weak") {
+            for (const d of weakDeckNames(profileRoot, log, Date.now())) weak.add(d);
+            for (const d of leechDecks(log)) weak.add(d);
+            if (weak.size === 0) {
+                // No accuracy data yet (or everything equally strong): fall back to all
+                // subjects so the session still runs instead of blocking the learner.
+                for (const sub of profileRoot.subdecks) weak.add(sub.deckName);
+                if (profileRoot.newRepItems.length > 0 || profileRoot.dueRepItems.length > 0)
+                    weak.add(profileRoot.deckName);
+            }
+        } else {
             for (const sub of profileRoot.subdecks) weak.add(sub.deckName);
-            if (profileRoot.newRepItems.length > 0 || profileRoot.dueRepItems.length > 0)
-                weak.add(profileRoot.deckName);
+            weak.add(profileRoot.deckName);
+            const keys = mode.kind === "retry" ? mode.keys : leechKeys(log);
+            predicate = (c) => keys.has(keyOf(c));
         }
         if (weak.size === 0) {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
@@ -491,27 +515,35 @@ export class UIManager {
         if (wrapped) full.subdecks.push(host);
         for (const sub of profileRoot.subdecks) {
             if (weak.has(sub.deckName))
-                host.subdecks.push(sub.copyWithRepItemFilter(() => true, host));
+                host.subdecks.push(sub.copyWithRepItemFilter(predicate, host));
         }
         if (wrapped && weak.has(profileRoot.deckName)) {
-            host.newRepItems = [...profileRoot.newRepItems];
-            host.dueRepItems = [...profileRoot.dueRepItems];
+            host.newRepItems = profileRoot.newRepItems.filter(predicate);
+            host.dueRepItems = profileRoot.dueRepItems.filter(predicate);
         }
-        const remaining = DeckTreeFilter.filterForRemainingRepItems(
-            osrCore.questionPostponementList,
-            full,
-            FlashcardReviewMode.Review,
-        );
-        this.limitSessionCards(remaining, log, this.settingsManager.settings.weakSessionLimit);
-        this.weakSessionStart = Date.now();
+        const retry = mode.kind === "retry";
+        const remaining = retry
+            ? full.copyWithRepItemFilter(() => true, null)
+            : DeckTreeFilter.filterForRemainingRepItems(
+                  osrCore.questionPostponementList,
+                  full,
+                  FlashcardReviewMode.Review,
+              );
+        if (remaining.getRepItemCount(RepItemState.AnyItem, true) === 0) {
+            new Notice(msg("STUDY_SESSION_NONE"), 6000);
+            return;
+        }
+        if (mode.kind === "weak")
+            this.limitSessionCards(remaining, log, this.settingsManager.settings.weakSessionLimit);
+        this.weakSessionStart = retry ? null : Date.now();
         const loader = new ReviewQueueLoader(
             this.plugin,
             osrCore,
             null,
-            FlashcardReviewMode.Review,
+            retry ? FlashcardReviewMode.Cram : FlashcardReviewMode.Review,
         );
         loader.setDeckTreeOverride(full, remaining);
-        // Interleave: each next card comes from a random weak deck, not deck-by-deck.
+        // Interleave: each next card comes from the next deck in turn, not deck-by-deck.
         loader.setIteratorOrder({
             deckOrder: DeckOrder.PrevDeckComplete_Sequential,
             repItemOrder: RepItemOrder.EveryCardRandomDeckAndCard,
