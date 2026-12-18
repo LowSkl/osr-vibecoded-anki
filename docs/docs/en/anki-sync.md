@@ -48,6 +48,19 @@ synced. The preview lists them. Add a line after the code block or give the card
 | Card deleted in Obsidian                  | Reported as _orphaned_ and kept. Deleted only if you enable _Delete Anki notes whose card was removed_. A sync that finds **no** cards at all never deletes anything. |
 | Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate.                                                                                                         |
 
+## Orphans and leftover deck copies
+
+Anki notes whose card no longer exists in Obsidian are listed in the sync report as _orphans_. The
+list is grouped by deck: tick single notes, a whole deck (checkbox next to the deck name), **Select
+all**, or **Select leftover deck copies**, then press **Delete selected**. Nothing is deleted unless
+you confirm (or enable _Delete Anki notes whose card was removed_).
+
+_Leftover deck copies_ are notes with an id ending in `::deckN` whose main card is still synced.
+They appear after switching from "one note per deck" to "one note, decks as tags" (or when a card is
+removed from an extra deck). The report marks them with `⧉`. Enable **Auto-clean leftover deck
+copies** to delete them automatically on every sync; the main note keeps its own review history, the
+copies' history is lost. A sync that finds no cards at all never deletes anything.
+
 ## Review history
 
 Off by default. When enabled, every sync also exchanges reviews:

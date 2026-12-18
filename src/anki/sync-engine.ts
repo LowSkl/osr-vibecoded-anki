@@ -21,6 +21,7 @@ export type MediaProvider = (ref: AnkiMediaRef, draft: AnkiNoteDraft) => Promise
 export interface SyncOptions {
     modelPrefix: string;
     deleteOrphans: boolean;
+    cleanMigrationDuplicates?: boolean;
     dryRun: boolean;
 }
 
@@ -75,6 +76,7 @@ export async function runSync(
 
     const plan = planSync(drafts, remote, {
         deleteOrphans: options.deleteOrphans,
+        cleanMigrationDuplicates: options.cleanMigrationDuplicates,
         modelNames,
     });
 

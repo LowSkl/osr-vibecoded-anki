@@ -32,6 +32,12 @@ export interface SyncPlan {
     replace: RemoteNote[];
     /** Anki notes whose Obsidian card is gone but which are kept (deletion disabled/blocked). */
     orphans: RemoteNote[];
+    /**
+     * Leftover per-deck copies (`<id>::deckN`) whose base card is still synced: typical after
+     * switching to "one note, decks as tags" mode. They are in `orphans`, or in `remove` when
+     * `cleanMigrationDuplicates` is on.
+     */
+    migrationDuplicates: RemoteNote[];
     unchanged: number;
     problems: SyncProblem[];
 }
@@ -40,6 +46,8 @@ export interface PlanOptions {
     deleteOrphans: boolean;
     /** Expected Anki note type name for each kind; a mismatch means the card type changed. */
     modelNames: Record<AnkiNoteKind, string>;
+    /** Delete migration duplicates automatically, even when deleteOrphans is off. */
+    cleanMigrationDuplicates?: boolean;
 }
 
 export function planSync(
@@ -53,6 +61,7 @@ export function planSync(
         remove: [],
         replace: [],
         orphans: [],
+        migrationDuplicates: [],
         unchanged: 0,
         problems: [],
     };
@@ -128,9 +137,21 @@ export function planSync(
     }
 
     // ---- remote notes without a local counterpart ----
-    const orphaned = [...remoteById.entries()]
+    let orphaned = [...remoteById.entries()]
         .filter(([id]) => !seenLocal.has(id) && !ambiguous.has(id))
         .map(([, note]) => note);
+
+    const baseOf = (n: RemoteNote): string | null =>
+        /^(.*)::deck\d+$/.exec(n.fields[FIELD_OBSIDIAN_ID] ?? "")?.[1] ?? null;
+    plan.migrationDuplicates = orphaned.filter((n) => {
+        const base = baseOf(n);
+        return base !== null && seenLocal.has(base);
+    });
+    if (options.cleanMigrationDuplicates && drafts.length > 0) {
+        plan.remove.push(...plan.migrationDuplicates);
+        const gone = new Set(plan.migrationDuplicates);
+        orphaned = orphaned.filter((n) => !gone.has(n));
+    }
 
     if (orphaned.length > 0) {
         if (options.deleteOrphans && drafts.length === 0) {

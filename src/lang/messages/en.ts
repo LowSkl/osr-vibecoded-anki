@@ -115,6 +115,12 @@ export const EN_MESSAGES = {
     ANKI_SET_DELETE_NAME: "Delete Anki notes whose card was removed from Obsidian",
     ANKI_SET_DELETE_DESC:
         "Off by default. When off they are only reported. Deleting also deletes their review history in Anki.",
+    ANKI_SET_CLEAN_DUPES_NAME: "Auto-clean leftover deck copies",
+    ANKI_SET_CLEAN_DUPES_DESC:
+        "When a card has been synced to several decks (per-deck copies) and now lives in one note, delete the leftover copies automatically. Their review history in Anki is lost; the main note keeps its own.",
+    ANKI_ORPHAN_SELECT_ALL: "Select all",
+    ANKI_ORPHAN_SELECT_NONE: "Select none",
+    ANKI_ORPHAN_SELECT_DUPES: "Select leftover deck copies (${n})",
     ANKI_SET_REVIEWS_NAME: "Sync review history with Anki",
     ANKI_SET_REVIEWS_DESC:
         "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",

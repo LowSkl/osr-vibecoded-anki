@@ -117,6 +117,7 @@ export class AnkiSyncService {
                 {
                     modelPrefix: this.settings.ankiModelPrefix,
                     deleteOrphans: this.settings.ankiDeleteOrphans,
+                    cleanMigrationDuplicates: this.settings.ankiCleanMigrationDuplicates,
                     dryRun,
                 },
                 this.mediaProvider,

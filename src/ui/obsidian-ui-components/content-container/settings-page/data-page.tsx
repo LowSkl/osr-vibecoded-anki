@@ -463,6 +463,14 @@ export class DataPage extends SettingsPage {
             )
             .addSetting(
                 this.toggleSetting(
+                    msg("ANKI_SET_CLEAN_DUPES_NAME"),
+                    msg("ANKI_SET_CLEAN_DUPES_DESC"),
+                    () => settings.ankiCleanMigrationDuplicates,
+                    (v) => (settings.ankiCleanMigrationDuplicates = v),
+                ),
+            )
+            .addSetting(
+                this.toggleSetting(
                     msg("ANKI_SET_REVIEWS_NAME"),
                     msg("ANKI_SET_REVIEWS_DESC"),
                     () => settings.ankiSyncReviews,

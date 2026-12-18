@@ -99,6 +99,7 @@ export interface SRSettings {
     ankiDeckMode: "duplicates" | "tags";
     ankiIncludeContext: boolean;
     ankiDeleteOrphans: boolean;
+    ankiCleanMigrationDuplicates: boolean;
     ankiSyncReviews: boolean;
 
     // study modes
@@ -220,6 +221,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
     ankiDeckMode: "duplicates",
     ankiIncludeContext: true,
     ankiDeleteOrphans: false,
+    ankiCleanMigrationDuplicates: false,
     ankiSyncReviews: false,
 
     // study modes

@@ -77,7 +77,7 @@ export class AnkiReportModal extends Modal {
         this.contentEl.empty();
     }
 
-    /** Orphans are kept by default; the user ticks the ones to delete and confirms. */
+    /** Orphans are kept by default; the user ticks the ones to delete (per deck, all, or leftovers). */
     private orphanPicker(orphans: RemoteNote[]): void {
         if (orphans.length === 0) return;
         const { contentEl } = this;
@@ -88,34 +88,73 @@ export class AnkiReportModal extends Modal {
             cls: "setting-item-description",
             text: msg("ANKI_ORPHAN_HINT"),
         });
-        const checks: { noteId: number; el: HTMLInputElement }[] = [];
-        for (const n of orphans.slice(0, MAX_LISTED)) {
-            const row = contentEl.createDiv();
-            const el = row.createEl("input", { attr: { type: "checkbox" } });
-            el.checked = false;
-            const preview = (n.fields["Front"] ?? n.fields["Text"] ?? "")
-                .replace(/<[^>]*>/g, " ")
-                .replace(/\s+/g, " ")
-                .trim()
-                .slice(0, 60);
-            row.createSpan({
-                text: ` ${n.deckName ?? "?"} · ${preview || n.fields["ObsidianID"] || n.noteId}`,
-            });
-            checks.push({ noteId: n.noteId, el });
-        }
-        if (orphans.length > MAX_LISTED) {
-            contentEl.createEl("p", {
-                text: msg("ANKI_REPORT_MORE", { n: orphans.length - MAX_LISTED }),
-            });
-        }
-        if (!this.onDeleteOrphans) return;
-        const btn = contentEl.createEl("button", { cls: "mod-warning" });
+        const dupes = new Set(this.report.plan.migrationDuplicates);
+        const checks: { noteId: number; deck: string; dupe: boolean; el: HTMLInputElement }[] = [];
+        const btn = this.onDeleteOrphans
+            ? contentEl.createEl("button", { cls: "mod-warning" })
+            : null;
         const refresh = () => {
+            if (!btn) return;
             const n = checks.filter((c) => c.el.checked).length;
             btn.setText(msg("ANKI_ORPHAN_DELETE_SELECTED", { n }));
             btn.disabled = n === 0;
         };
-        for (const c of checks) c.el.addEventListener("change", refresh);
+        const setAll = (pred: (c: (typeof checks)[number]) => boolean, value: boolean) => {
+            for (const c of checks) if (pred(c)) c.el.checked = value;
+            refresh();
+        };
+
+        const bar = contentEl.createDiv({ cls: "sr-blurt-row" });
+        bar.createEl("button", { text: msg("ANKI_ORPHAN_SELECT_ALL") }).addEventListener(
+            "click",
+            () => setAll(() => true, true),
+        );
+        bar.createEl("button", { text: msg("ANKI_ORPHAN_SELECT_NONE") }).addEventListener(
+            "click",
+            () => setAll(() => true, false),
+        );
+        if (dupes.size > 0)
+            bar.createEl("button", {
+                text: msg("ANKI_ORPHAN_SELECT_DUPES", { n: dupes.size }),
+            }).addEventListener("click", () => {
+                setAll(() => true, false);
+                setAll((c) => c.dupe, true);
+            });
+
+        const byDeck = new Map<string, RemoteNote[]>();
+        for (const n of orphans) {
+            const deck = n.deckName ?? "?";
+            byDeck.set(deck, [...(byDeck.get(deck) ?? []), n]);
+        }
+        const list = contentEl.createDiv();
+        list.setCssProps({ "max-height": "320px", "overflow-y": "auto", flex: "0 0 auto" });
+        for (const [deck, notes] of [...byDeck.entries()].sort((a, b) =>
+            a[0].localeCompare(b[0]),
+        )) {
+            const head = list.createDiv();
+            head.setCssProps({ "font-weight": "600", margin: "6px 0 2px" });
+            const deckBox = head.createEl("input", { attr: { type: "checkbox" } });
+            head.createSpan({ text: ` ${deck} (${notes.length})` });
+            deckBox.addEventListener("change", () =>
+                setAll((c) => c.deck === deck, deckBox.checked),
+            );
+            for (const n of notes) {
+                const row = list.createDiv();
+                row.setCssProps({ "padding-left": "18px" });
+                const el = row.createEl("input", { attr: { type: "checkbox" } });
+                const preview = (n.fields["Front"] ?? n.fields["Text"] ?? "")
+                    .replace(/<[^>]*>/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 60);
+                row.createSpan({
+                    text: ` ${preview || n.fields["ObsidianID"] || n.noteId}${dupes.has(n) ? " ·⧉" : ""}`,
+                });
+                el.addEventListener("change", refresh);
+                checks.push({ noteId: n.noteId, deck, dupe: dupes.has(n), el });
+            }
+        }
+        if (!btn) return;
         refresh();
         btn.addEventListener("click", () => {
             const ids = checks.filter((c) => c.el.checked).map((c) => c.noteId);
