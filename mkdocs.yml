@@ -57,6 +57,7 @@ nav:
     - Notes: notes.md
     - Anki Sync: anki-sync.md
     - Study Modes: study-modes.md
+    - Gamification: gamification.md
     - Local AI (Ollama): local-ai.md
     - User Options & Commands:
           - User Options: user-options.md

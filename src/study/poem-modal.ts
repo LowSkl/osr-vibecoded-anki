@@ -15,6 +15,9 @@ export class PoemModal extends Modal {
     private idx = 0;
     private correct = 0;
     private revealed = false;
+    private hinted = false;
+    private startIdx = 0;
+    private strict = false;
 
     constructor(
         app: App,
@@ -55,6 +58,28 @@ export class PoemModal extends Modal {
             return;
         }
         contentEl.createEl("p", { cls: "sr-blurt-hint", text: msg("STUDY_POEM_HINT") });
+        if (this.idx === this.startIdx) {
+            const opts = contentEl.createDiv({ cls: "sr-blurt-row" });
+            opts.createSpan({ text: msg("STUDY_POEM_START") });
+            const start = opts.createEl("input", { attr: { type: "number", min: "1" } });
+            start.value = String(this.startIdx + 1);
+            start.addEventListener("change", () => {
+                const n = Math.min(
+                    Math.max(1, Math.floor(Number(start.value) || 1)),
+                    this.lines.length,
+                );
+                this.startIdx = n - 1;
+                this.idx = this.startIdx;
+                this.draw();
+            });
+            const lbl = opts.createEl("label");
+            const box = lbl.createEl("input", { attr: { type: "checkbox" } });
+            box.checked = this.strict;
+            box.addEventListener("change", () => {
+                this.strict = box.checked;
+            });
+            lbl.createSpan({ text: ` ${msg("STUDY_POEM_STRICT")}` });
+        }
         const done = contentEl.createDiv({ cls: "sr-blurt-markup" });
         for (let i = 0; i < this.idx; i++)
             done.createDiv({ cls: "sr-blurt-unit", text: this.lines[i] });
@@ -69,6 +94,7 @@ export class PoemModal extends Modal {
         });
         const row = contentEl.createDiv({ cls: "sr-blurt-row" });
         const check = row.createEl("button", { cls: "mod-cta", text: msg("STUDY_POEM_CHECK") });
+        const hint = row.createEl("button", { text: msg("STUDY_POEM_HINT_BTN") });
         const next = row.createEl("button", { text: msg("STUDY_POEM_NEXT") });
         next.disabled = true;
         const feedback = contentEl.createDiv({ cls: "sr-blurt-help" });
@@ -77,8 +103,12 @@ export class PoemModal extends Modal {
             if (this.revealed) return;
             this.revealed = true;
             const cmp = compareAnswers(this.lines[this.idx], input.value);
-            const ok = cmp !== null && cmp.exact;
-            if (ok) this.correct++;
+            const exact = this.strict
+                ? input.value.trim() === this.lines[this.idx]
+                : cmp !== null && cmp.exact;
+            // a line recalled with a hint is shown as right but does not count as "exact"
+            const ok = exact;
+            if (ok && !this.hinted) this.correct++;
             feedback.setText(
                 ok
                     ? msg("STUDY_VERDICT_MATCH")
@@ -89,6 +119,12 @@ export class PoemModal extends Modal {
             next.disabled = false;
             next.focus();
         };
+        hint.addEventListener("click", () => {
+            this.hinted = true;
+            const w = this.lines[this.idx].split(/\s+/)[0];
+            if (input.value.trim() === "") input.value = `${w} `;
+            input.focus();
+        });
         check.addEventListener("click", submit);
         next.addEventListener("click", () => this.advance());
         input.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -104,6 +140,7 @@ export class PoemModal extends Modal {
     private advance(): void {
         this.idx++;
         this.revealed = false;
+        this.hinted = false;
         this.draw();
     }
 
@@ -111,13 +148,17 @@ export class PoemModal extends Modal {
         const { contentEl } = this;
         contentEl.createDiv({
             cls: "sr-blurt-score",
-            text: msg("STUDY_POEM_SCORE", { correct: this.correct, total: this.lines.length }),
+            text: msg("STUDY_POEM_SCORE", {
+                correct: this.correct,
+                total: this.lines.length - this.startIdx,
+            }),
         });
         const row = contentEl.createDiv({ cls: "sr-blurt-row" });
         row.createEl("button", { text: msg("STUDY_BLURT_AGAIN") }).addEventListener("click", () => {
-            this.idx = 0;
+            this.idx = this.startIdx;
             this.correct = 0;
             this.revealed = false;
+            this.hinted = false;
             this.draw();
         });
         this.closeButton(row);

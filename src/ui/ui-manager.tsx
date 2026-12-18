@@ -2,6 +2,7 @@ import "src/ui/styles.css";
 import { Menu, MenuItem, Notice, Platform, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
 import { DataStore } from "src/data/data-store/base/data-store";
+import { Card } from "src/data/data-structures/card/card";
 import { Deck, DeckTreeFilter } from "src/data/data-structures/deck/deck";
 import { DeckOrder, RepItemOrder } from "src/data/data-structures/deck/deck-tree-iterator";
 import { SettingsManager } from "src/data/settings-manager";
@@ -10,9 +11,17 @@ import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { RepItemState, ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
+import { RepetitionItem } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
-import { leechDecks, weakDeckNames } from "src/study/review-log";
+import {
+    cardKeyOf,
+    leechDecks,
+    leechKeys,
+    ReviewLogEntry,
+    weakDeckNames,
+} from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
+import { SessionSummaryModal } from "src/study/session-summary-modal";
 import ContentManager from "src/ui/obsidian-ui-components/content-container/content-manager";
 import { SRTabView } from "src/ui/obsidian-ui-components/item-views/sr-tab-view";
 import { ConfirmationModal } from "src/ui/obsidian-ui-components/modals/confirmation-modal";
@@ -57,6 +66,7 @@ export class UIManager {
     public sidebarManager: SidebarManager;
     public statusBarManager: StatusBarManager;
     public uiState: UIState = UIState.Closed;
+    private weakSessionStart: number | null = null;
     public isSRInFocus: boolean = false;
     public contentManager: ContentManager | null = null;
 
@@ -195,6 +205,13 @@ export class UIManager {
 
     public setUIState(state: UIState) {
         this.uiState = state;
+        if (state === UIState.Closed && this.weakSessionStart !== null) {
+            const since = this.weakSessionStart;
+            this.weakSessionStart = null;
+            void ReviewLogRecorder.snapshot().then((log) => {
+                new SessionSummaryModal(this.plugin.app, log, since).open();
+            });
+        }
     }
 
     public setContentManager(contentManager: ContentManager) {
@@ -465,26 +482,28 @@ export class UIManager {
             new Notice(msg("STUDY_WEAK_NONE"), 6000);
             return;
         }
+        // The copy must keep the same shape as the real tree (root → wrapper → subjects):
+        // cards are removed after an answer through their tag paths (flashcards/subject/...),
+        // and a flattened copy made those paths unresolvable, so answered cards never left the queue.
         const full = new Deck("root", null);
-        const buckets = [...profileRoot.subdecks];
-        if (profileRoot.newRepItems.length > 0 || profileRoot.dueRepItems.length > 0)
-            buckets.push(profileRoot);
-        for (const sub of buckets) {
-            if (!weak.has(sub.deckName)) continue;
-            if (sub === profileRoot) {
-                const own = new Deck(sub.deckName, full);
-                own.newRepItems = [...sub.newRepItems];
-                own.dueRepItems = [...sub.dueRepItems];
-                full.subdecks.push(own);
-            } else {
-                full.subdecks.push(sub.copyWithRepItemFilter(() => true, full));
-            }
+        const wrapped = profileRoot !== osrCore.reviewableDeckTree;
+        const host = wrapped ? new Deck(profileRoot.deckName, full) : full;
+        if (wrapped) full.subdecks.push(host);
+        for (const sub of profileRoot.subdecks) {
+            if (weak.has(sub.deckName))
+                host.subdecks.push(sub.copyWithRepItemFilter(() => true, host));
+        }
+        if (wrapped && weak.has(profileRoot.deckName)) {
+            host.newRepItems = [...profileRoot.newRepItems];
+            host.dueRepItems = [...profileRoot.dueRepItems];
         }
         const remaining = DeckTreeFilter.filterForRemainingRepItems(
             osrCore.questionPostponementList,
             full,
             FlashcardReviewMode.Review,
         );
+        this.limitSessionCards(remaining, log, this.settingsManager.settings.weakSessionLimit);
+        this.weakSessionStart = Date.now();
         const loader = new ReviewQueueLoader(
             this.plugin,
             osrCore,
@@ -496,6 +515,7 @@ export class UIManager {
         loader.setIteratorOrder({
             deckOrder: DeckOrder.PrevDeckComplete_Sequential,
             repItemOrder: RepItemOrder.EveryCardRandomDeckAndCard,
+            roundRobin: true,
         });
         const settings = this.settingsManager.settings;
         const isMobile = Platform.isMobile || EmulatedPlatform().isMobile;
@@ -505,6 +525,42 @@ export class UIManager {
         if (openInNewTab) await this.tabViewManager.openSRTabView(loader);
         else this.openFlashcardModal(loader);
         this.focusObsidianWindow();
+    }
+
+    /** Keeps at most `limit` cards: leeches first, the rest random. 0 = unlimited. */
+    private limitSessionCards(root: Deck, log: ReviewLogEntry[], limit: number): void {
+        if (limit <= 0) return;
+        const decks: Deck[] = [];
+        const walk = (d: Deck) => {
+            decks.push(d);
+            d.subdecks.forEach(walk);
+        };
+        walk(root);
+        const all = new Set<RepetitionItem>();
+        for (const d of decks) for (const c of [...d.newRepItems, ...d.dueRepItems]) all.add(c);
+        if (all.size <= limit) return;
+        const leech = leechKeys(log);
+        const shuffle = <T,>(a: T[]): T[] => {
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        };
+        const isLeech = (c: RepetitionItem) => {
+            const card = c as Card;
+            return leech.has(cardKeyOf(card.question.note.filePath, card.cardIdx, card.front));
+        };
+        const items = [...all];
+        const ordered = [
+            ...shuffle(items.filter(isLeech)),
+            ...shuffle(items.filter((c) => !isLeech(c))),
+        ];
+        const keep = new Set(ordered.slice(0, limit));
+        for (const d of decks) {
+            d.newRepItems = d.newRepItems.filter((c) => keep.has(c));
+            d.dueRepItems = d.dueRepItems.filter((c) => keep.has(c));
+        }
     }
 
     public openFlashcardModal(reviewQueueLoader: ReviewQueueLoader): void {

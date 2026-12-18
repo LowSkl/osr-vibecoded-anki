@@ -14,6 +14,8 @@ export interface ReviewLogEntry {
     grade: LogGrade;
     /** epoch ms */
     at: number;
+    /** backfilled from schedules: counts for heatmap/streak, not for accuracy/leech */
+    bf?: boolean;
 }
 
 export const MAX_LOG_ENTRIES = 20000;
@@ -63,6 +65,7 @@ export function accuracyByDeck(log: ReviewLogEntry[], now: number): Map<string, 
     const weight = new Map<string, number>();
     const ok = new Map<string, number>();
     for (const e of log) {
+        if (e.bf) continue;
         const w = decayWeight(e.at, now);
         weight.set(e.deck, (weight.get(e.deck) ?? 0) + w);
         ok.set(e.deck, (ok.get(e.deck) ?? 0) + w * successValue(e.grade));
@@ -84,10 +87,13 @@ export function leechStreak(log: ReviewLogEntry[], key: string): number {
 }
 
 export function leechKeys(log: ReviewLogEntry[]): Set<string> {
-    const keys = new Set<string>();
-    for (const e of log) keys.add(e.key);
+    const streaks = new Map<string, number>();
+    for (const e of log) {
+        if (e.bf) continue;
+        streaks.set(e.key, e.grade === 1 ? (streaks.get(e.key) ?? 0) + 1 : 0);
+    }
     const out = new Set<string>();
-    for (const key of keys) if (leechStreak(log, key) >= LEECH_THRESHOLD) out.add(key);
+    for (const [key, n] of streaks) if (n >= LEECH_THRESHOLD) out.add(key);
     return out;
 }
 
@@ -115,16 +121,27 @@ export function weakDeckNames(
     return out;
 }
 
-/** Consecutive days (up to today) with at least one logged review. */
-export function currentStreak(log: ReviewLogEntry[], now: number): number {
-    const dayMs = 86_400_000;
+const DAY_MS = 86_400_000;
+/** Local-calendar day index (not UTC), so streaks match the user's midnight. */
+export function localDay(ms: number): number {
+    return Math.floor((ms - new Date(ms).getTimezoneOffset() * 60_000) / DAY_MS);
+}
+
+/** Consecutive local days with a review; today may still be empty (streak alive until midnight). */
+export function currentStreak(
+    log: ReviewLogEntry[],
+    now: number,
+    frozen: ReadonlySet<number> = new Set(),
+): number {
     const days = new Set<number>();
-    for (const e of log) days.add(Math.floor(e.at / dayMs));
-    const today = Math.floor(now / dayMs);
+    for (const e of log) days.add(localDay(e.at));
+    const today = localDay(now);
+    let day = days.has(today) ? today : today - 1;
     let streak = 0;
-    for (let i = 0; ; i++) {
-        if (days.has(today - i)) streak++;
-        else break;
+    // a frozen day keeps the streak alive but does not add to it
+    while (days.has(day) || frozen.has(day)) {
+        if (days.has(day)) streak++;
+        day--;
     }
     return streak;
 }
@@ -133,6 +150,6 @@ export function currentStreak(log: ReviewLogEntry[], now: number): number {
 export function leechDecks(log: ReviewLogEntry[]): Set<string> {
     const leech = leechKeys(log);
     const out = new Set<string>();
-    for (const e of log) if (leech.has(e.key) && e.deck !== "") out.add(e.deck);
+    for (const e of log) if (!e.bf && leech.has(e.key) && e.deck !== "") out.add(e.deck);
     return out;
 }

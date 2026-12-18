@@ -5,7 +5,7 @@ import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
-import { currentStreak } from "src/study/review-log";
+import { reviewsToday, streakNow } from "src/study/gamification";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import CounterStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/counter-statusbar-item";
 import TextStatusBarItem from "src/ui/obsidian-ui-components/statusbar-items/text-statusbar-item";
@@ -196,10 +196,20 @@ export default class StatusBarManager {
     async refreshStreak(): Promise<void> {
         const item = this.statusBarItems.find((i) => i.getStatusBarItemType() === "review-streak");
         if (!item) return;
-        const streak = currentStreak(await ReviewLogRecorder.snapshot(), Date.now());
-        item.setText(msg("STATS_STREAK_BADGE", { n: streak }));
-        if (streak > 0) item.show();
-        else item.hide();
+        const log = await ReviewLogRecorder.snapshot();
+        const now = Date.now();
+        const streak = streakNow(log, now);
+        const settings = this.settingsManager.settings;
+        const goal = settings.gamificationEnabled ? settings.dailyGoal : 0;
+        if (goal > 0) {
+            const done = reviewsToday(log, now);
+            item.setText(msg("STATS_GAME_STATUS", { n: streak, done: Math.min(done, goal), goal }));
+            item.show();
+        } else {
+            item.setText(msg("STATS_STREAK_BADGE", { n: streak }));
+            if (streak > 0) item.show();
+            else item.hide();
+        }
     }
 
     private async checkAndUpdatePluginVersion() {

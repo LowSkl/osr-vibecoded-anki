@@ -24,12 +24,22 @@ function gradeOf(response: ReviewResponse): LogGrade | null {
     }
 }
 
+let rootsProvider: () => string[] = () => ["flashcards"];
+/** Configured flashcard root tags (e.g. ["#flashcards"]); used to find the "subject" level. */
+export function setReviewLogRoots(fn: () => string[]): void {
+    rootsProvider = fn;
+}
+
+/** Subject name for a deck path: strips the single configured root tag (wrapper), if any. */
+export function groupFromPath(path: string[]): string {
+    const roots = rootsProvider().map((r) => r.replace(/^#/, "").toLowerCase());
+    if (roots.length === 1 && path.length > 1 && path[0].toLowerCase() === roots[0]) return path[1];
+    return path[0] ?? "";
+}
+
 function topLevelDeck(deck: Deck | null): string {
     if (!deck) return "";
-    const path = deck.getTopicPath().path;
-    // group by subject (level under the flashcards wrapper), not the wrapper itself
-    if (path.length > 1 && path[0] === "flashcards") return path[1];
-    return path[0] ?? "";
+    return groupFromPath(deck.getTopicPath().path);
 }
 
 /** Process-wide recorder; a no-op until the plugin installs an IO. Never throws into review. */
@@ -87,5 +97,25 @@ export function recordReviewForLog(
         });
     } catch (e) {
         console.error("SR: could not record review log", e);
+    }
+}
+
+/** Reviews done in Anki and pulled into Obsidian (real review time = Anki revlog id). */
+export function recordAnkiReviewForLog(
+    question: Question,
+    card: Card,
+    grade: LogGrade,
+    at: number,
+): void {
+    try {
+        const path = question.topicPathList.list[0]?.path ?? [];
+        ReviewLogRecorder.record({
+            key: cardKeyOf(question.note.filePath, card.cardIdx, card.front),
+            deck: groupFromPath(path),
+            grade,
+            at,
+        });
+    } catch (e) {
+        console.error("SR: could not record anki review for log", e);
     }
 }

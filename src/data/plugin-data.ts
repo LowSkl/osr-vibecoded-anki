@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, SRSettings } from "src/data/settings";
 import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
 import { ISerializedFSRSScheduleData } from "src/scheduling/algorithms/fsrs/serialized-schedule-data";
 import { ISerializedSM2ScheduleData } from "src/scheduling/algorithms/osr/serialized-schedule-data";
+import { GameState } from "src/study/gamification";
 import { ReviewLogEntry } from "src/study/review-log";
 
 export interface ISerializedScheduleEntry {
@@ -31,6 +32,8 @@ export interface PluginData {
     scheduleData: ISerializedScheduleData;
     reviewLog: ReviewLogEntry[];
     gamificationEarned: string[];
+    reviewLogBackfilled: boolean;
+    gamificationState: GameState;
 }
 
 export const DEFAULT_DATA: PluginData = {
@@ -45,4 +48,6 @@ export const DEFAULT_DATA: PluginData = {
     },
     reviewLog: [],
     gamificationEarned: [],
+    reviewLogBackfilled: false,
+    gamificationState: { freezes: 0, frozenDays: [], lastGrantDay: 0, goalNoticeDay: 0 },
 };

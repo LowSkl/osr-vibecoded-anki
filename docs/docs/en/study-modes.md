@@ -66,3 +66,11 @@ grade. It does not change any schedule.
 
 Already available: _Flashcards → Flashcard review → Review card order within deck → Every card random
 deck and card_ mixes cards of all decks instead of finishing one topic at a time.
+
+## Poem trainer additions
+
+In the poem trainer you can now **start from any line** (useful for learning a long text in parts), tick
+**Strict** to require exact characters (case and punctuation included), and press **Hint: first word**.
+A line recalled with a hint is accepted but does not count towards the exact score.
+
+See also [Gamification](gamification.md) for the smart session, daily goal and badges.

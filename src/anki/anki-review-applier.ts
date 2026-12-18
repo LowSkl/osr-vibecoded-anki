@@ -12,6 +12,7 @@ import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
 import { RepItemScheduleInfoFsrs } from "src/scheduling/algorithms/fsrs/rep-item-schedule-info-fsrs";
 import { RepItemScheduleInfoOsr } from "src/scheduling/algorithms/osr/rep-item-schedule-info-osr";
 import { DueDateHistogram } from "src/scheduling/due-date-histogram";
+import { recordAnkiReviewForLog } from "src/study/review-log-recorder";
 import { runWithDateProvider, StaticDateProvider } from "src/utils/dates";
 
 /**
@@ -33,6 +34,7 @@ export async function applyAnkiReviews(
         if (!isNewerThanLocal(review.id, localLastReviewAt(card))) continue;
 
         const at = moment(review.id);
+        recordAnkiReviewForLog(question, card, review.grade, review.id);
         const response = gradeToReviewResponse(review.grade);
 
         // The algorithms read "now" from the global date provider, so calculate as of the moment

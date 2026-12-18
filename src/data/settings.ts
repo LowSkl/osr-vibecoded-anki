@@ -2,6 +2,7 @@ import { CardKindPreference } from "src/ai/card-generation";
 import { StorageType } from "src/data/data-store/base/data-store";
 import { t } from "src/lang/helpers";
 import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
+import type { CustomBadgeDef } from "src/study/badges";
 import { pathMatchesPattern } from "src/utils/fs";
 
 export interface SRSettings {
@@ -104,6 +105,9 @@ export interface SRSettings {
     typeInAnswer: boolean;
     typeInAnswerAiAuto: boolean;
     gamificationEnabled: boolean;
+    dailyGoal: number;
+    weakSessionLimit: number;
+    customBadges: CustomBadgeDef[];
 
     // local AI (Ollama)
     ollamaUrl: string;
@@ -222,6 +226,9 @@ export const DEFAULT_SETTINGS: SRSettings = {
     typeInAnswer: false,
     typeInAnswerAiAuto: false,
     gamificationEnabled: true,
+    dailyGoal: 20,
+    weakSessionLimit: 30,
+    customBadges: [],
 
     // local AI (Ollama)
     ollamaUrl: "http://127.0.0.1:11434",

@@ -1381,6 +1381,126 @@ th.gridjs-th:last-child {
 .sr-heatmap-out {
   opacity: 0.25;
 }
+.sr-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  flex: 0 0 auto;
+  margin: 8px 0 14px;
+}
+.sr-badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px 12px;
+  text-align: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-secondary);
+  transition: transform 0.12s ease;
+}
+.sr-badge:hover {
+  transform: translateY(-2px);
+}
+.sr-badge-medal {
+  --sr-badge-pct: 0%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--interactive-accent) var(--sr-badge-pct),
+    var(--background-modifier-border) 0
+  );
+}
+.sr-badge-medal-inner {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--background-secondary);
+  font-size: 24px;
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.sr-badge-earned {
+  border-color: #e0a526;
+}
+.sr-badge-earned .sr-badge-medal {
+  background: linear-gradient(135deg, #f7d154, #d98a1c);
+  box-shadow: 0 0 10px rgba(224, 165, 38, 0.45);
+}
+.sr-badge-earned .sr-badge-medal-inner {
+  filter: none;
+  opacity: 1;
+  background: var(--background-primary);
+}
+.sr-badge-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.sr-badge-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sr-badge-progress {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.sr-badge-remove {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 0 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+}
+.sr-badge-remove:hover {
+  color: var(--text-error);
+}
+.sr-heatmap-month {
+  height: 12px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: visible;
+}
+.sr-heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.sr-summary-stats {
+  display: flex;
+  gap: 10px;
+  margin: 10px 0;
+}
+.sr-summary-tile {
+  flex: 1;
+  padding: 12px;
+  text-align: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-secondary);
+}
+.sr-summary-value {
+  font-size: 26px;
+  font-weight: 700;
+}
+.sr-summary-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
 /* src/ui/obsidian-ui-components/item-views/review-queue-list-view.css */
 .sr-note-review-page {

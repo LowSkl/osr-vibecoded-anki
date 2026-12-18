@@ -17,7 +17,7 @@ import {
     Title,
     Tooltip,
 } from "chart.js";
-import { Setting, SettingGroup } from "obsidian";
+import { Notice, Setting, SettingGroup } from "obsidian";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import h from "vhtml";
 
@@ -28,6 +28,7 @@ import {
     MasteryProfile,
 } from "src/data/data-structures/deck/mastery-profile";
 import { Stats } from "src/data/data-structures/deck/stats";
+import { SRSettings } from "src/data/settings";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
@@ -35,8 +36,16 @@ import SRPlugin from "src/main";
 import { RepItemState } from "src/scheduling/algorithms/base/repetition-item";
 import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
 import { textInterval } from "src/scheduling/algorithms/osr/note-scheduling";
+import {
+    BADGE_METRICS,
+    BadgeMetric,
+    getBadges,
+    METRIC_LABEL,
+    sanitizeCustomBadges,
+} from "src/study/badges";
+import { GameStateHolder, MAX_FREEZES, reviewsToday, streakNow } from "src/study/gamification";
 import { buildYearHeatmap } from "src/study/heatmap";
-import { accuracyByDeck } from "src/study/review-log";
+import { accuracyByDeck, ReviewLogEntry } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
@@ -138,6 +147,152 @@ export class StatisticsPage extends SettingsPage {
         this.noteStatsGrid = null;
 
         this.containerEl.empty();
+    }
+
+    private renderGamification(reviewLog: ReviewLogEntry[]): void {
+        const settings = this.settingsManager.settings;
+        const now = Date.now();
+        const group = new SettingGroup(this.containerEl).setHeading(msg("STATS_GAME_TITLE"));
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_GAME_ENABLE"))
+                .setDesc(msg("STATS_GAME_ENABLE_DESC"))
+                .addToggle((toggle) =>
+                    toggle.setValue(settings.gamificationEnabled).onChange(async (value) => {
+                        settings.gamificationEnabled = value;
+                        await this.settingsManager.save();
+                        this.render();
+                    }),
+                );
+        });
+        if (!settings.gamificationEnabled) return;
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_GAME_GOAL"))
+                .setDesc(msg("STATS_GAME_GOAL_DESC"))
+                .addSlider((slider) =>
+                    slider
+                        .setLimits(0, 200, 5)
+                        .setValue(settings.dailyGoal)
+                        .setDynamicTooltip()
+                        .onChange(async (value) => {
+                            settings.dailyGoal = value;
+                            await this.settingsManager.save();
+                        }),
+                );
+        });
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_GAME_SESSION_LIMIT"))
+                .setDesc(msg("STATS_GAME_SESSION_LIMIT_DESC"))
+                .addSlider((slider) =>
+                    slider
+                        .setLimits(0, 100, 5)
+                        .setValue(settings.weakSessionLimit)
+                        .setDynamicTooltip()
+                        .onChange(async (value) => {
+                            settings.weakSessionLimit = value;
+                            await this.settingsManager.save();
+                        }),
+                );
+        });
+        const done = reviewsToday(reviewLog, now);
+        const info = this.containerEl.createDiv({ cls: "setting-item-description" });
+        if (settings.dailyGoal > 0)
+            info.createDiv({
+                text: msg("STATS_GAME_TODAY", { done, goal: settings.dailyGoal }),
+            });
+        info.createDiv({
+            text: msg("STATS_GAME_FREEZES", {
+                n: GameStateHolder.state.freezes,
+                max: MAX_FREEZES,
+            }),
+        });
+
+        this.containerEl.createEl("h4", { text: msg("STATS_GAME_BADGES") });
+        const gridEl = this.containerEl.createDiv({ cls: "sr-badge-grid" });
+        for (const b of getBadges(settings.customBadges)) {
+            const cur = Math.min(b.value(reviewLog, now), b.target);
+            const earned = cur >= b.target;
+            const card = gridEl.createDiv({ cls: `sr-badge${earned ? " sr-badge-earned" : ""}` });
+            if (b.custom) {
+                const del = card.createEl("button", { cls: "sr-badge-remove", text: "×" });
+                del.setAttr("aria-label", msg("STATS_GAME_BADGE_REMOVE"));
+                del.addEventListener("click", () => {
+                    void (async () => {
+                        settings.customBadges = sanitizeCustomBadges(settings.customBadges).filter(
+                            (c) => c.id !== b.id,
+                        );
+                        await this.settingsManager.save();
+                        this.render();
+                    })();
+                });
+            }
+            const medal = card.createDiv({ cls: "sr-badge-medal" });
+            medal.setCssProps({ "--sr-badge-pct": `${Math.round((cur / b.target) * 100)}%` });
+            medal.createDiv({ cls: "sr-badge-medal-inner", text: b.icon });
+            card.createDiv({ cls: "sr-badge-name", text: b.name });
+            card.createDiv({ cls: "sr-badge-desc", text: b.desc });
+            card.createDiv({
+                cls: "sr-badge-progress",
+                text: msg("STATS_GAME_PROGRESS", { cur, target: b.target }),
+            });
+        }
+        this.renderBadgeForm(settings);
+    }
+
+    private renderBadgeForm(settings: SRSettings): void {
+        const draft = { icon: "🏅", title: "", metric: "streak" as BadgeMetric, target: 5 };
+        const group = new SettingGroup(this.containerEl).setHeading(msg("STATS_GAME_CUSTOM_TITLE"));
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_GAME_CUSTOM_NAME"))
+                .setDesc(msg("STATS_GAME_CUSTOM_DESC"))
+                .addText((text) =>
+                    text.setPlaceholder("🏅").onChange((v) => {
+                        draft.icon = v;
+                    }),
+                )
+                .addText((text) =>
+                    text.setPlaceholder(msg("STATS_GAME_CUSTOM_PLACEHOLDER")).onChange((v) => {
+                        draft.title = v;
+                    }),
+                );
+        });
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_GAME_CUSTOM_RULE"))
+                .addDropdown((dd) => {
+                    for (const m of BADGE_METRICS) dd.addOption(m, msg(METRIC_LABEL[m]));
+                    dd.setValue(draft.metric).onChange((v) => {
+                        draft.metric = v as BadgeMetric;
+                    });
+                })
+                .addText((text) =>
+                    text.setValue(String(draft.target)).onChange((v) => {
+                        draft.target = Number(v);
+                    }),
+                )
+                .addButton((btn) =>
+                    btn
+                        .setButtonText(msg("STATS_GAME_CUSTOM_ADD"))
+                        .setCta()
+                        .onClick(async () => {
+                            const list = sanitizeCustomBadges(settings.customBadges);
+                            const next = sanitizeCustomBadges([
+                                ...list,
+                                { ...draft, id: `custom-${Date.now()}` },
+                            ]);
+                            if (next.length === list.length) {
+                                new Notice(msg("STATS_GAME_CUSTOM_INVALID"));
+                                return;
+                            }
+                            settings.customBadges = next;
+                            await this.settingsManager.save();
+                            this.render();
+                        }),
+                );
+        });
     }
 
     private async renderCharts(): Promise<void> {
@@ -347,7 +502,6 @@ export class StatisticsPage extends SettingsPage {
         const pad = (n: number) => String(n).padStart(2, "0");
         const localKey = (d: Date) =>
             `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-        const dayMs = 86_400_000;
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const perDay = new Map<string, number>();
@@ -360,16 +514,13 @@ export class StatisticsPage extends SettingsPage {
         const heatLabels: string[] = [];
         const heatData: number[] = [];
         for (let i = 29; i >= 0; i--) {
-            const k = localKey(new Date(today.getTime() - i * dayMs));
+            const k = localKey(
+                new Date(today.getFullYear(), today.getMonth(), today.getDate() - i),
+            );
             heatLabels.push(k.slice(5));
             heatData.push(perDay.get(k) ?? 0);
         }
-        let streak = 0;
-        for (let i = 0; ; i++) {
-            const k = localKey(new Date(today.getTime() - i * dayMs));
-            if ((perDay.get(k) ?? 0) > 0) streak++;
-            else break;
-        }
+        const streak = streakNow(reviewLog, Date.now());
         new SettingGroup(this.containerEl)
             .setHeading(msg("STATS_HEATMAP_TITLE"))
             .addSetting((setting: Setting) => {
@@ -392,7 +543,9 @@ export class StatisticsPage extends SettingsPage {
         const yearLabels: string[] = [];
         const yearData: number[] = [];
         for (let i = 364; i >= 0; i--) {
-            const k = localKey(new Date(today.getTime() - i * dayMs));
+            const k = localKey(
+                new Date(today.getFullYear(), today.getMonth(), today.getDate() - i),
+            );
             yearLabels.push(k.slice(5));
             yearData.push(perDay.get(k) ?? 0);
         }
@@ -415,46 +568,102 @@ export class StatisticsPage extends SettingsPage {
                 );
             });
 
-        const weeks = buildYearHeatmap(reviewLog, Date.now());
         this.containerEl.createEl("h4", { text: msg("STATS_HEATMAP_CAL_TITLE") });
         this.containerEl.createDiv({
             cls: "setting-item-description",
             text: msg("STATS_HEATMAP_CAL_DESC"),
         });
-        {
-            const setting = { settingEl: this.containerEl } as unknown as Setting;
-            {
-                const grid = setting.settingEl.createDiv({ cls: "sr-heatmap" });
-                grid.setCssProps({ display: "flex", gap: "3px", "overflow-x": "auto" });
-                for (const week of weeks) {
-                    const col = grid.createDiv({ cls: "sr-heatmap-week" });
-                    col.setCssProps({ display: "flex", "flex-direction": "column", gap: "3px" });
-                    for (const cell of week) {
-                        const el = col.createDiv({
-                            cls: `sr-heatmap-cell sr-heatmap-l${cell.level}`,
-                        });
-                        const palette = [
-                            "var(--background-modifier-border)",
-                            "#9be9a8",
-                            "#40c463",
-                            "#30a14e",
-                            "#216e39",
-                        ];
-                        el.setCssProps({
-                            width: "11px",
-                            height: "11px",
-                            "border-radius": "2px",
-                            background: palette[cell.level],
-                        });
-                        if (!cell.inRange) el.addClass("sr-heatmap-out");
-                        el.setAttr(
-                            "title",
-                            msg("STATS_HEATMAP_CELL", { date: cell.date, count: cell.count }),
-                        );
-                    }
+        const grid = this.containerEl.createDiv({ cls: "sr-heatmap" });
+        grid.setCssProps({
+            display: "flex",
+            gap: "3px",
+            "overflow-x": "auto",
+            // the page is a flex column: without this the scroll container shrinks to 0 height
+            flex: "0 0 auto",
+            "min-height": "100px",
+            "padding-bottom": "6px",
+        });
+        const palette = [
+            "var(--background-modifier-border)",
+            "#9be9a8",
+            "#40c463",
+            "#30a14e",
+            "#216e39",
+        ];
+        const periodDays = (period: string): number => {
+            if (period === "quarter") return 91;
+            if (period === "year") return 366;
+            if (period === "lifetime") {
+                if (reviewLog.length === 0) return 31;
+                const first = Math.min(...reviewLog.map((e) => e.at));
+                return Math.min(
+                    1830,
+                    Math.max(31, Math.ceil((Date.now() - first) / 86_400_000) + 1),
+                );
+            }
+            return 31;
+        };
+        const drawCalendar = (period: string): void => {
+            grid.empty();
+            let prevMonth = -1;
+            for (const week of buildYearHeatmap(reviewLog, Date.now(), periodDays(period))) {
+                const col = grid.createDiv({ cls: "sr-heatmap-week" });
+                const first = week.find((c) => c.inRange) ?? week[0];
+                const month = Number(first.date.slice(5, 7)) - 1;
+                col.createDiv({
+                    cls: "sr-heatmap-month",
+                    text:
+                        month !== prevMonth
+                            ? new Date(2000, month, 1).toLocaleString(undefined, { month: "short" })
+                            : "",
+                });
+                prevMonth = month;
+                col.setCssProps({
+                    display: "flex",
+                    "flex-direction": "column",
+                    gap: "3px",
+                    flex: "0 0 auto",
+                });
+                for (const cell of week) {
+                    const el = col.createDiv({
+                        cls: `sr-heatmap-cell sr-heatmap-l${cell.level}`,
+                    });
+                    el.setCssProps({
+                        width: "11px",
+                        height: "11px",
+                        "min-width": "11px",
+                        "min-height": "11px",
+                        flex: "0 0 auto",
+                        "border-radius": "2px",
+                        background: palette[cell.level],
+                    });
+                    if (!cell.inRange) el.addClass("sr-heatmap-out");
+                    el.setAttr(
+                        "title",
+                        msg("STATS_HEATMAP_CELL", { date: cell.date, count: cell.count }),
+                    );
                 }
             }
+        };
+        const legend = this.containerEl.createDiv({ cls: "sr-heatmap-legend" });
+        legend.createSpan({ text: msg("STATS_HEATMAP_LESS") });
+        for (const color of palette) {
+            const sw = legend.createDiv();
+            sw.setCssProps({
+                width: "11px",
+                height: "11px",
+                "border-radius": "2px",
+                background: color,
+            });
         }
+        legend.createSpan({ text: msg("STATS_HEATMAP_MORE") });
+        const periodEl = activeDocument.getElementById(
+            "sr-chart-period",
+        ) as HTMLSelectElement | null;
+        drawCalendar(periodEl?.value ?? "month");
+        periodEl?.addEventListener("change", () => drawCalendar(periodEl.value));
+
+        this.renderGamification(reviewLog);
 
         const noteEases = mapRecord(
             SRAlgorithm.getInstance().noteStats().dict,

@@ -24,6 +24,10 @@ export interface IIteratorOrder {
 
     // Choose decks in sequential order, or randomly
     deckOrder: DeckOrder;
+
+    // With EveryCardRandomDeckAndCard: take the next card from the next deck in turn
+    // (cyclic round-robin) instead of picking a deck at random.
+    roundRobin?: boolean;
 }
 
 /**
@@ -373,7 +377,32 @@ export class DeckTreeIterator implements IDeckTreeIterator {
         }
     }
 
+    private rrLast: Deck | null = null;
+    private rrLastIdx = -1;
+
+    private nextCardRoundRobin(): boolean {
+        const n = this.deckArray.length;
+        if (n === 0) return false;
+        // a removed (emptied) deck shifts its successor into the same index
+        const found = this.rrLast === null ? -1 : this.deckArray.indexOf(this.rrLast);
+        const start = found >= 0 ? found + 1 : this.rrLastIdx;
+        for (let i = 0; i < n; i++) {
+            const idx = (((start + i) % n) + n) % n;
+            const count = this.deckArray[idx].getRepItemCount(RepItemState.AnyItem, false);
+            if (count === 0) continue;
+            this.rrLast = this.deckArray[idx];
+            this.rrLastIdx = idx;
+            this.setDeckIdx(idx);
+            this.singleDeckIterator.setNewOrDueCardIdx(
+                globalRandomNumberProvider.getInteger(0, count - 1),
+            );
+            return true;
+        }
+        return false;
+    }
+
     private nextCardEveryCardRandomDeck(): boolean {
+        if (this.iteratorOrder.roundRobin) return this.nextCardRoundRobin();
         // Make the chance of picking a specific deck proportional to the number of cards within
         const weights: Record<number, number> = {};
         for (let i = 0; i < this.deckArray.length; i++) {
