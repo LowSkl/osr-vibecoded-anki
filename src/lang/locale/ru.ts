@@ -66,7 +66,6 @@ const ru: IBaseLocale = {
     YEARS_STR_IVL_MOBILE: "${interval}г.",
 
     // settings.ts
-    SETTINGS_HEADER: "Spaced Repetition",
     GROUP_TAGS_FOLDERS: "Теги и папки",
     GROUP_FLASHCARD_REVIEW: "Повторение карточек",
     GROUP_FLASHCARD_SEPARATORS: "Разделители карточек",
@@ -84,8 +83,6 @@ const ru: IBaseLocale = {
     TRANSLATION_CONTRIBUTION_INFO:
         '<a href="${translationContributionUrl}">Here\'s</a> how to translate the plugin to another language.',
     FOLDERS_TO_IGNORE: "Игнорируемые папки",
-    FOLDERS_TO_IGNORE_DESC:
-        "Enter folder paths or glob patterns on separate lines e.g. Templates/Scripts or **/*.excalidraw.md. This setting is common to both flashcards and notes.",
     OBSIDIAN_INTEGRATION: "Интеграция с Obsidian",
     FLASHCARDS: "Карточки",
     FLASHCARD_EASY_LABEL: 'Текст кнопки "Легко"',
@@ -95,7 +92,6 @@ const ru: IBaseLocale = {
     FLASHCARD_GOOD_DESC: 'Настроить ярлык для кнопки "Нормально"',
     FLASHCARD_HARD_DESC: 'Настроить ярлык для кнопки "Сложно"',
     REVIEW_BUTTON_DELAY: "Задержка кнопок (мс)",
-    REVIEW_BUTTON_DELAY_DESC: "Add a delay to the review buttons before they can be pressed again.",
     FLASHCARD_TAGS: "Теги карточек",
     FLASHCARD_TAGS_DESC:
         "Укажите теги разделенные Enter-ом или пробелом, например: #flashcards #deck2 #deck3.",
@@ -110,8 +106,6 @@ const ru: IBaseLocale = {
     SHOW_CARD_CONTEXT: "Показывать контекст (уровень) в карточках (во время повторения)?",
     SHOW_CARD_CONTEXT_DESC: "пример: Title > Heading 1 > Subheading > ... > Subheading",
     SHOW_INTERVAL_IN_REVIEW_BUTTONS: "Показывать время следующего повторения на кнопках",
-    SHOW_INTERVAL_IN_REVIEW_BUTTONS_DESC:
-        "Useful to know how far in the future your cards are being pushed.",
     CARD_MODAL_HEIGHT_PERCENT: "Высота карточки в процентах",
     CARD_MODAL_SIZE_PERCENT_DESC:
         "Если пользуетесь мобильным телефоном, выставьте 100%. Иначе у вас будут огромные изображения",
@@ -134,8 +128,6 @@ const ru: IBaseLocale = {
     REVIEW_DECK_ORDER_RANDOM_DECK_AND_CARD: "Случайная карта из случайной колоды",
     DISABLE_CLOZE_CARDS: "Выключить карты с пропусками (пример: [...])?",
     CONVERT_CLOZE_PATTERNS_TO_INPUTS: "Превращать пропуски в поля ввода",
-    CONVERT_CLOZE_PATTERNS_TO_INPUTS_DESC:
-        "Replace cloze patterns with input fields when reviewing cloze cards.",
     CONVERT_HIGHLIGHTS_TO_CLOZES: "Конвертировать ==выделенный текст== в пропуски (пример: [...])?",
     CONVERT_HIGHLIGHTS_TO_CLOZES_DESC:
         'Добавить/удалить <code>${defaultPattern}</code> в ваши "Шаблоны пропусков"',
@@ -174,12 +166,10 @@ const ru: IBaseLocale = {
     VALID_NUMBER_WARNING: "Пожалуйста, введите подходящее число.",
     UI: "Интерфейс",
     OPEN_IN_TAB: "Открывать в новой вкладке",
-    OPEN_IN_TAB_DESC: "Turn this off to open the plugin in a modal window",
     SHOW_STATUS_BAR: "Показывать строку состояния",
     SHOW_STATUS_BAR_DESC:
         "Turn this off to hide the flashcard's review status in Obsidian's status bar",
     SHOW_RIBBON_ICON: "Показывать значок на ленте",
-    SHOW_RIBBON_ICON_DESC: "Turn this off to hide the plugin icon from Obsidian's ribbon bar",
     INITIALLY_EXPAND_SUBDECKS_IN_TREE:
         "Деревья колод должны изначально отображаться как развернутые",
     INITIALLY_EXPAND_SUBDECKS_IN_TREE_DESC:
@@ -199,9 +189,6 @@ const ru: IBaseLocale = {
         "Бонус за Легко позволяет вам установить разницу в промежутках между ответами Хорошо и Легко на карточке/заметке (мин. = 100%).",
     EASY_BONUS_MIN_WARNING: 'Бонус за "Легко" должен быть не меньше 100.',
     LOAD_BALANCE: "Включить балансировку нагрузки",
-    LOAD_BALANCE_DESC: `Slightly tweaks the interval so that the number of reviews per day is more consistent.
-        It's like Anki's fuzz but instead of being random, it picks the day with the least amount of reviews.
-        It's turned off for small intervals.`,
     MAX_INTERVAL: "Максимальный интервал повторения в днях",
     MAX_INTERVAL_DESC:
         "Позволяет вам устанавливать верхнюю границу на интервал повторения (по умолчанию = 100 лет).",
@@ -268,15 +255,9 @@ const ru: IBaseLocale = {
     PERIOD_DESC: "Период времени для отображения на графиках",
 
     // Card controls reset button
-    DELETE_SCHEDULING_DATA_OF_CURRENT_CARD: "Delete card scheduling data?",
-    CONFIRM_SCHEDULING_DATA_DELETION_OF_CURRENT_CARD:
-        "Are you sure you want to delete the scheduling data from your current card? This action cannot be undone.",
-    SCHEDULING_DATA_DELETION_IN_PROGRESS_OF_CURRENT_CARD: "Deleting the cards scheduling data...",
 
     // Settings > Scheduling
     START_OF_DAY: "Начало дня",
-    START_OF_DAY_DESC: "The time at which the day begins (Format: HH:MM:SS, Default: 00:00:00)",
-    INVALID_START_OF_DAY_WARNING: "Invalid format for start of day",
     // Settings > main-page
     INFO: "Информация",
     // Card responses
@@ -326,6 +307,125 @@ const ru: IBaseLocale = {
     RESET_SETTINGS_CONFIRMATION: "Сбрасываю все настройки к значениям по умолчанию...",
     VIEW_CARD_INFO: "Информация о карточке",
     AGAIN: "Снова",
+    CRAM_MODE: "Режим зубрёжки",
+    REVIEW_MODE: "Режим повторения",
+    DUE: "К повторению",
+    SEEN_CARDS: "Просмотренные карточки",
+    SEEN: "Просмотрено",
+    TOTAL: "Всего",
+    JUMP_TO: "Перейти к карточке",
+    JUMP_TO_AND_CLOSE: "Закрыть и перейти к карточке",
+    OPEN_IN_BACKGROUND: "Открыть карточку в фоне",
+    DELETE_CARD: "Удалить карточку",
+    DELETE_CARD_CONFIRMATION:
+        "Это действие нельзя отменить, и оно может нежелательно изменить ваши заметки. Вы уверены, что хотите удалить эту карточку?",
+    REVIEW_CARD_DIFFICULTY_CMD: "Оценить карточку как ${difficulty}",
+    REVIEW_REMINDER_NOTICE:
+        "Карточки готовы к повторению. Вернитесь в Obsidian, чтобы продолжить обучение.",
+    SETTINGS_HEADER: "Интервальные повторения",
+    PLUGIN_DATA_STORE_INFO:
+        "Данные расписания хранятся в markdown-файлах внутри хранилища (в настроенной папке Schedule Data). Расписания заметок определяются уникальным ID (sr-id) во frontmatter заметки, поэтому переживают переименование и перемещение внутри и вне Obsidian. Расписания карточек привязаны к хэшу текста карточки: правка лицевой стороны карточки сбросит её расписание.",
+    MIGRATE_TO_PLUGIN_DATA: "Перенести данные расписания в данные плагина?",
+    CONFIRM_MIGRATE_TO_PLUGIN_DATA:
+        "Все комментарии <!--SR:...--> и поля sr-* во frontmatter будут перенесены в markdown-файлы расписания в хранилище, а во frontmatter каждой заметки добавится поле sr-id как постоянный идентификатор. На больших хранилищах это может занять время. Не редактируйте заметки до окончания миграции.",
+    MIGRATING_TO_PLUGIN_DATA: "Перенос данных расписания в данные плагина...",
+    MIGRATE_TO_NOTES: "Вернуть данные расписания в заметки?",
+    CONFIRM_MIGRATE_TO_NOTES:
+        "Все данные расписания будут записаны обратно как комментарии <!--SR:...--> и поля sr-* во frontmatter. На больших хранилищах это может занять время. Не редактируйте заметки до окончания миграции.",
+    MIGRATING_TO_NOTES: "Возврат данных расписания в заметки...",
+    FOLDERS_TO_IGNORE_DESC:
+        "Укажите пути папок или glob-шаблоны на отдельных строках, например Templates/Scripts или **/*.excalidraw.md. Настройка общая для карточек и заметок.",
+    FLASHCARD_AGAIN_LABEL: "Текст кнопки «Снова»",
+    REVIEW_BUTTON_DELAY_DESC:
+        "Добавляет задержку, прежде чем кнопки оценки можно будет нажать снова.",
+    FLASHCARD_TAGS_TO_IGNORE: "Игнорируемые теги",
+    FLASHCARD_TAGS_TO_IGNORE_DESC:
+        "Укажите теги через пробел или с новой строки. Заметки с любым из этих тегов исключаются из повторения карточек.",
+    SHOW_INTERVAL_IN_REVIEW_BUTTONS_DESC:
+        "Помогает понять, насколько далеко в будущее отодвигаются ваши карточки.",
+    SHOW_DELETE_BUTTON: "Показывать кнопку удаления",
+    SHOW_DELETE_BUTTON_DESC: "Добавляет кнопку удаления в интерфейс повторения карточек.",
+    REVIEW_REMINDERS: "Напоминания о повторении",
+    REVIEW_REMINDERS_DESC:
+        "Периодически проверяет новые и просроченные карточки и напоминает, когда пора повторять.",
+    REVIEW_REMINDER_CHECK_ON_STARTUP: "Проверять сразу при запуске",
+    REVIEW_REMINDER_CHECK_ON_STARTUP_DESC:
+        "Выполняет одну проверку, когда интерфейс Obsidian готов, не дожидаясь первого интервала.",
+    REVIEW_REMINDER_INTERVAL: "Интервал напоминаний (минуты)",
+    REVIEW_REMINDER_INTERVAL_DESC:
+        "Проверка каждые N минут. Минимум 1 минута, максимум 1440 минут.",
+    REVIEW_REMINDER_INTERVAL_MIN_WARNING: "Интервал напоминаний должен быть числом от 1 до 1440.",
+    REVIEW_REMINDER_MESSAGE: "Текст напоминания",
+    REVIEW_REMINDER_MESSAGE_DESC:
+        "Необязательный собственный текст уведомления. Оставьте пустым, чтобы использовать стандартный.",
+    REVIEW_REMINDER_AUTO_OPEN: "Автоматически открывать повторение",
+    REVIEW_REMINDER_AUTO_OPEN_DESC:
+        "Если включено, напоминания сразу открывают текущую сессию повторения карточек.",
+    REVIEW_REMINDER_SHOW_NOTICE: "Показывать уведомление при напоминании",
+    REVIEW_REMINDER_SHOW_NOTICE_DESC:
+        "Показывает временное уведомление при срабатывании напоминания.",
+    REVIEW_REMINDER_PLAY_SOUND: "Воспроизводить звук при напоминании",
+    REVIEW_REMINDER_PLAY_SOUND_DESC: "Проигрывает короткий сигнал при срабатывании напоминания.",
+    REVIEW_REMINDER_BOUNCE_DOCK: "Подпрыгивание значка в Dock при напоминании",
+    REVIEW_REMINDER_BOUNCE_DOCK_DESC:
+        "На компьютере подпрыгивает значок в Dock при срабатывании напоминания.",
+    CONVERT_CLOZE_PATTERNS_TO_INPUTS_DESC:
+        "Заменять шаблоны cloze полями ввода при повторении cloze-карточек.",
+    NOTE_TAGS_TO_IGNORE: "Игнорируемые теги",
+    NOTE_TAGS_TO_IGNORE_DESC:
+        "Укажите теги через пробел или с новой строки. Заметки с любым из этих тегов исключаются из повторения заметок.",
+    OPEN_IN_TAB_DESC: "Выключите, чтобы открывать плагин в модальном окне",
+    STATUS_BAR_SETTINGS: "Строка состояния",
+    SHOW_CARD_STATUS_BAR_ITEM: "Показывать элемент карточек в строке состояния",
+    SHOW_CARD_STATUS_BAR_ITEM_DESC:
+        "Выключите, чтобы скрыть статус повторения карточек в строке состояния Obsidian",
+    SHOW_NOTE_STATUS_BAR_ITEM: "Показывать элемент заметок в строке состояния",
+    SHOW_NOTE_STATUS_BAR_ITEM_DESC:
+        "Выключите, чтобы скрыть статус повторения заметок в строке состояния Obsidian",
+    SHOW_UPDATE_AVAILABLE_STATUS_BAR_ITEM: "Показывать элемент «доступно обновление»",
+    SHOW_UPDATE_AVAILABLE_STATUS_BAR_ITEM_DESC:
+        "Выключите, чтобы скрыть элемент «доступно обновление» и не запрашивать номер последней версии",
+    SHOW_RIBBON_ICON_DESC: "Выключите, чтобы скрыть значок плагина на боковой панели Obsidian",
+    SWITCH_TO_FSRS_ALGORITHM: "Переключить алгоритм карточек на FSRS?",
+    CONFIRM_FSRS_ALGORITHM_SWITCH:
+        "Переход на FSRS может привести к непредвиденной потере данных: он ещё недостаточно протестирован! Переключение меняет формат данных расписания карточек по мере повторения. Карточки, переписанные в формате FSRS, требуют гораздо больше параметров, а значит, более длинного и заметного комментария с расписанием. Для комментариев расписания есть обратная совместимость по мере возможности на случай возврата к OSR: данные будут переписаны в формат OSR, когда вы повторите карточку при включённом OSR.",
+    LOAD_BALANCE_DESC:
+        "Слегка корректирует интервал, чтобы число повторений по дням было ровнее. Похоже на fuzz в Anki, но вместо случайности выбирается день с наименьшим числом повторений. Для малых интервалов выключено.",
+    USE_CUSTOM_HOTKEYS: "Использовать свои горячие клавиши",
+    USE_CUSTOM_HOTKEYS_DESC:
+        "Включает свои горячие клавиши для команд оценки карточек. Стандартные при этом отключаются. Свои клавиши работают только с опцией «Открывать во вкладке».",
+    NOTE_REVIEW_QUEUE_EMPTY_HINT:
+        "Нет заметок для повторения. Чтобы добавить их, поставьте тег «review» в одной из заметок.",
+    DELETE_SCHEDULING_DATA_OF_CURRENT_CARD: "Удалить данные расписания карточки?",
+    CONFIRM_SCHEDULING_DATA_DELETION_OF_CURRENT_CARD:
+        "Вы уверены, что хотите удалить данные расписания текущей карточки? Это действие нельзя отменить.",
+    SCHEDULING_DATA_DELETION_IN_PROGRESS_OF_CURRENT_CARD: "Удаление данных расписания карточки...",
+    START_OF_DAY_DESC: "Время начала дня (формат: ЧЧ:ММ:СС, по умолчанию 00:00:00)",
+    INVALID_START_OF_DAY_WARNING: "Неверный формат начала дня",
+    OPEN_MENU: "Открыть меню",
+    DELETE_NOTE_SCHEDULING_DATA_IN_NOTE: "Удалить данные расписания заметки в заметке",
+    CONFIRM_NOTE_SCHEDULING_DATA_IN_NOTE_DELETION:
+        "Вы уверены, что хотите удалить данные расписания заметки в этой заметке?",
+    NOTE_SCHEDULING_DATA_IN_NOTE_DELETION_IN_PROGRESS: "Удаление данных расписания заметки...",
+    DELETE_SCHEDULING_DATA_OF_CARDS_IN_NOTE: "Удалить данные расписания карточек в заметке",
+    CONFIRM_SCHEDULING_DATA_OF_CARDS_IN_NOTE_DELETION:
+        "Вы уверены, что хотите удалить данные расписания карточек в заметке?",
+    SCHEDULING_DATA_OF_CARDS_IN_NOTE_DELETION_IN_PROGRESS:
+        "Удаление данных расписания карточек в заметке...",
+    ENABLE_FILE_MENU_DELETE_BUTTON: "Включить кнопку удаления в меню файла",
+    ENABLE_FILE_MENU_DELETE_BUTTON_DESC: "Включает кнопку удаления данных расписания в меню файла",
+    DATE_FORMAT_FOR_NOTE_REVIEW_QUEUE: "Формат даты для очереди повторения заметок",
+    MIGRATE_TO_FOLDER: "Перенести в папку",
+    CONFIRM_MIGRATE_TO_FOLDER: "Вы уверены, что хотите перейти на хранение в папке?",
+    MIGRATING_TO_FOLDER: "Переход на хранение в папке...",
+    DEFAULT_LOCALE_NAME: "- По умолчанию Obsidian -",
+    LANGUAGE_SETTINGS: "Настройки языка",
+    LANGUAGE_SETTINGS_DESC:
+        "Выберите язык интерфейса плагина. Полностью вступит в силу после перезапуска Obsidian.",
+    DEBUG_LOG: "Журнал отладки",
+    COPY: "Копировать",
+    NO_DECKS_TO_REVIEW:
+        "Нет колод с карточками для повторения. Убедитесь, что вы создали карточки: добавьте тег «flashcards» в заметку и затем карточки в неё (подробности на странице плагина). Если вы всё это сделали, а колод всё равно нет, возможно, это ошибка плагина. Есть известная ошибка: если очень быстро повторять карточки, система сбивается и колоды не показываются. Попробуйте открыть список колод ещё раз через несколько секунд.",
 };
 
 export default ru;

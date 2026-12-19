@@ -273,6 +273,20 @@ export class AnkiConnectClient {
         await this.invoke<unknown>("deleteNotes", { notes });
     }
 
+    async getTags(): Promise<string[]> {
+        return await this.invoke<string[]>("getTags", {});
+    }
+
+    /** Drops tags from Anki's tag list that no note uses any more. */
+    async clearUnusedTags(): Promise<void> {
+        await this.invoke<unknown>("clearUnusedTags", {});
+    }
+
+    /** `tags` is a space-separated list. */
+    async removeTags(noteIds: number[], tags: string): Promise<void> {
+        await this.invoke<unknown>("removeTags", { notes: noteIds, tags });
+    }
+
     /** Opens Anki's card browser with a search query (e.g. `nid:123`). */
     async guiBrowse(query: string): Promise<void> {
         await this.invoke<unknown>("guiBrowse", { query });

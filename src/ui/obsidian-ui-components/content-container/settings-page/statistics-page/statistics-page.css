@@ -612,3 +612,18 @@ th.gridjs-th:last-child {
     border-radius: 10px;
     background: var(--background-modifier-hover);
 }
+
+.sr-heatmap-weekday {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-align: right;
+}
+.sr-heatmap-today {
+    outline: 1px solid var(--text-normal);
+    outline-offset: 1px;
+}
+.sr-heatmap-summary {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+}

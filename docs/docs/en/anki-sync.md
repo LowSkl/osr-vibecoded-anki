@@ -11,6 +11,11 @@ _review history_ flows both ways, see [Review history](#review-history) below.
 
 ## Setup
 
+!!! note "📸 SCREENSHOT: anki-settings"
+**Save as:** `docs/media/en/anki-settings.png`
+**Capture:** Settings → Data → Anki sync: URL, root deck, multi-deck mode, the cleanup toggles and the Actions buttons.
+**Then replace this block with:** `![anki-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-settings.png)`
+
 1. In Anki (desktop) install the AnkiConnect add-on (code `2055492159`) and restart Anki.
 2. In the plugin settings open **Data → Anki sync** and press **Test connection**.
 3. Run the command **Preview Anki sync (dry run, changes nothing)**.
@@ -49,6 +54,11 @@ synced. The preview lists them. Add a line after the code block or give the card
 | Same `^sr-id-…` on two cards (copy-paste) | Both are skipped and reported until you remove the duplicate.                                                                                                         |
 
 ## Orphans and leftover deck copies
+
+!!! note "📸 SCREENSHOT: anki-orphans"
+**Save as:** `docs/media/en/anki-orphans.png`
+**Capture:** The sync report's orphan list grouped by deck, with Select all / Select none / Select leftover deck copies and the Delete selected button.
+**Then replace this block with:** `![anki-orphans](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-orphans.png)`
 
 Anki notes whose card no longer exists in Obsidian are listed in the sync report as _orphans_. The
 list is grouped by deck: tick single notes, a whole deck (checkbox next to the deck name), **Select
@@ -125,6 +135,11 @@ In the second mode a grade belongs to **all copies**:
 
 ## Deck differences report
 
+!!! note "📸 SCREENSHOT: anki-membership"
+**Save as:** `docs/media/en/anki-membership.png`
+**Capture:** The 'Deck differences' block of the sync report with a few rows, each with Open note / Show in Anki / Remove extra tags buttons.
+**Then replace this block with:** `![anki-membership](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-membership.png)`
+
 The sync report lists cards whose deck or `deck::` tags differ between Anki and Obsidian. It is a
 **report only**: nothing is written to your notes. Each row has **Open note** (jumps to the card's
 line) and **Show in Anki** (opens the Anki browser on that note, via AnkiConnect `guiBrowse`).
@@ -132,3 +147,29 @@ line) and **Show in Anki** (opens the Anki browser on that note, via AnkiConnect
 If you moved a card to another deck in Anki, the next sync moves it back to the deck Obsidian says.
 To make the change stick, change the card's tag or folder in Obsidian. Sync never removes tags, so a
 deck tag deleted in Obsidian keeps being listed until you delete it in Anki too.
+
+Under each row, **Remove extra tags** removes the listed `deck::…` tags from that note in Anki, and
+**Remove all extra deck tags in Anki** does it for every row at once (both then also clear the tag list).
+Use them when the extra tag is stale (you removed the deck in Obsidian), not when you added the tag in
+Anki on purpose.
+
+## Cleaning up tags
+
+- **Clear unused tags in Anki** (command and _Actions_ button): asks Anki to drop tags from its tag list that
+  no note uses any more, and reports how many went. Tags that are in use are never touched.
+- **Clear unused tags after each sync** (setting, off by default): does the same automatically after every
+  real sync.
+
+## Review times
+
+Reviews done in **Anki** are replayed in Obsidian with their **real timestamps** (the Anki revlog id).
+
+Reviews done in **Obsidian** are sent to Anki with AnkiConnect's `answerCards`, which stamps the review with
+the moment of the sync, not the moment you answered. AnkiConnect offers no way to change that without
+creating a second revlog row, so the plugin works around it instead:
+
+- It remembers which revlog rows are **its own pushes** (the last 5000) and ignores them when deciding
+  whether Anki has a newer review than your Obsidian grade. Without this, an Obsidian grade could be
+  wrongly treated as older than a review that was in fact just a copy of an earlier grade of yours.
+- The true time always stays in the Obsidian [review log](review-log.md), so your calendar and streak are
+  exact. Only Anki's own statistics show the sync time for pushed reviews.

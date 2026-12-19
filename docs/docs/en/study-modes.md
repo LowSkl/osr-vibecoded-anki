@@ -67,13 +67,65 @@ grade. It does not change any schedule.
 Already available: _Flashcards → Flashcard review → Review card order within deck → Every card random
 deck and card_ mixes cards of all decks instead of finishing one topic at a time.
 
-## Poem trainer additions
+## Smart session
 
-In the poem trainer you can now **start from any line** (useful for learning a long text in parts), tick
-**Strict** to require exact characters (case and punctuation included), and press **Hint: first word**.
-The hint button has two levels: the first word, then the first letter of every word. A line recalled with
-a hint is accepted but does not count towards the exact score. **Show only the previous line** hides the
-rest of the text so each line is recalled from the one before it. After a wrong line, your answer is
-shown word by word (matching words in green) with the words you missed.
+Command: **Review weak cards (smart session)**. A session built from your own results (see
+[Statistics & review log](review-log.md)) instead of from a deck you pick.
 
-See also [Gamification](gamification.md) for the smart session, daily goal and badges.
+!!! note "📸 SCREENSHOT: smart-session"
+**Save as:** `docs/media/en/smart-session.png`
+**Capture:** Command palette showing the three commands (smart session, leech cards, poem trainer) or the review screen during a smart session with several decks interleaved.
+**Then replace this block with:** `![smart-session](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/smart-session.png)`
+
+- **Which cards:** the due cards of the **three weakest subjects** (lowest decayed accuracy) plus any
+  subject that contains leeches. With no accuracy data yet it simply uses all subjects.
+- **Interleaved round-robin:** the next card always comes from the next deck in turn, so topics alternate
+  instead of being studied block by block.
+- **Size limit:** _Smart session size_ (_Settings → Statistics → Gamification_, default 30, `0` = no limit).
+  Leech cards are always taken first, the rest is random.
+- **Normal scheduling:** answers count as ordinary reviews (they change the schedule and go into the log).
+
+### Summary and "Repeat mistakes"
+
+When the session ends a window shows how many cards you did, your accuracy, the minutes spent, the decks
+that need more work and the cards you missed.
+
+!!! note "📸 SCREENSHOT: session-summary"
+**Save as:** `docs/media/en/session-summary.png`
+**Capture:** The 'Session complete' window with the three tiles, 'Needs work' line, the missed-cards list and the Repeat mistakes button.
+**Then replace this block with:** `![session-summary](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/session-summary.png)`
+
+**Repeat mistakes (N)** starts a cram-style round with only the cards you failed. It **never changes their
+schedule**, so practising them again cannot inflate their intervals.
+
+### Leech session
+
+Command: **Review leech cards (cards you keep failing)**. Only the **due** leech cards, from every deck,
+with normal scheduling. If there are none you get a notice instead of an empty session.
+
+## Poem trainer
+
+Command: **Poem trainer: recall the active note line by line**. For poems, lyrics you are allowed to
+memorise, prayers, formulas: any text where the exact order of lines matters.
+
+!!! note "📸 SCREENSHOT: poem-trainer"
+**Save as:** `docs/media/en/poem-trainer.png`
+**Capture:** The poem trainer window mid-way: earlier lines visible, the input for the next line, the Hint and Check buttons, the Start from / Strict / Previous-line-only options at the top.
+**Then replace this block with:** `![poem-trainer](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/poem-trainer.png)`
+
+1. The note is split into lines (empty lines, headings, tags and frontmatter are skipped).
+2. You see the lines so far and type the **next** line from memory, then press **Enter** or _Check line_.
+3. A right line turns green; a wrong one shows the correct line and **your answer word by word**
+   (matching words in green, extra words struck through, the words you missed listed).
+4. At the end you get the number of lines recalled exactly.
+
+Options (shown before the first line):
+
+| Option                          | Effect                                                                                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start from line**             | Begin in the middle, useful for long texts learned in parts.                                                                                         |
+| **Strict (exact characters)**   | The line must match character for character (case and punctuation included). Off: case, punctuation and accents are ignored.                         |
+| **Show only the previous line** | Hides the rest, so each line is recalled from the one before it.                                                                                     |
+| **Hint**                        | Level 1: the first word. Level 2: the first letter of every word. A line recalled with a hint is accepted but does not count toward the exact score. |
+
+The poem trainer never touches schedules or the review log.

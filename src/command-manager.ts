@@ -326,6 +326,14 @@ export class CommandManager {
         });
 
         this.plugin.addCommand({
+            id: "srs-anki-clear-unused-tags",
+            name: msg("ANKI_CMD_CLEAR_TAGS"),
+            callback: async () => {
+                if (this.plugin.isInitialized) await this.ankiSyncService.clearUnusedTags();
+            },
+        });
+
+        this.plugin.addCommand({
             id: "srs-note-review-open-note",
             name: t("OPEN_NOTE_FOR_REVIEW"),
             callback: async () => {

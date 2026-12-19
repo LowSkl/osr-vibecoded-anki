@@ -89,6 +89,20 @@ export class AnkiSyncService {
         });
     }
 
+    /** Removes tags from Anki's tag list that no note uses (e.g. old `deck::…` tags). */
+    async clearUnusedTags(silent = false): Promise<void> {
+        try {
+            const client = this.createClient();
+            const before = (await client.getTags()).length;
+            await client.clearUnusedTags();
+            const after = (await client.getTags()).length;
+            if (!silent) new Notice(msg("ANKI_TAGS_CLEARED", { n: Math.max(0, before - after) }));
+        } catch (e) {
+            if (!silent) new Notice(`Anki: ${e instanceof Error ? e.message : String(e)}`, 8000);
+            else console.error("SR Anki: clearing unused tags failed", e);
+        }
+    }
+
     async testConnection(): Promise<void> {
         try {
             const version = await this.createClient().getVersion();
@@ -144,6 +158,8 @@ export class AnkiSyncService {
                 await this.plugin.dataManager.sync();
             }
 
+            if (!dryRun && this.settings.ankiClearUnusedTags) await this.clearUnusedTags(true);
+
             new AnkiReportModal(
                 this.plugin.app,
                 report,
@@ -158,6 +174,12 @@ export class AnkiSyncService {
                     } catch (e) {
                         new Notice(`Anki: ${e instanceof Error ? e.message : String(e)}`, 8000);
                     }
+                },
+                async (items) => {
+                    const client = this.createClient();
+                    for (const it of items) await client.removeTags([it.noteId], it.tags.join(" "));
+                    await client.clearUnusedTags();
+                    new Notice(msg("ANKI_TAGS_REMOVED", { n: items.length }));
                 },
             ).open();
             return report;

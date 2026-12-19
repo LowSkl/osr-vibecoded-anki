@@ -44,7 +44,7 @@ import {
     sanitizeCustomBadges,
 } from "src/study/badges";
 import { GameStateHolder, MAX_FREEZES, reviewsToday, streakNow } from "src/study/gamification";
-import { buildYearHeatmap, dayKey } from "src/study/heatmap";
+import { buildYearHeatmap, dayKey, summarizeHeatmap } from "src/study/heatmap";
 import { accuracyByDeck, ReviewLogEntry } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
@@ -603,6 +603,7 @@ export class StatisticsPage extends SettingsPage {
             }
             return 31;
         };
+        const summary = this.containerEl.createDiv({ cls: "sr-heatmap-summary" });
         const detail = this.containerEl.createDiv({ cls: "sr-heatmap-detail" });
         const showDay = (date: string): void => {
             detail.empty();
@@ -631,7 +632,42 @@ export class StatisticsPage extends SettingsPage {
             detail.empty();
             grid.empty();
             let prevMonth = -1;
-            for (const week of buildYearHeatmap(reviewLog, Date.now(), periodDays(period))) {
+            const s = this.settingsManager.settings;
+            const goal = s.gamificationEnabled ? s.dailyGoal : 0;
+            const weeksData = buildYearHeatmap(reviewLog, Date.now(), periodDays(period), goal);
+            const labels = grid.createDiv();
+            labels.setCssProps({
+                display: "flex",
+                "flex-direction": "column",
+                gap: "3px",
+                flex: "0 0 auto",
+                "padding-right": "4px",
+            });
+            labels.createDiv({ cls: "sr-heatmap-month" });
+            for (let r = 0; r < 7; r++) {
+                const l = labels.createDiv({
+                    cls: "sr-heatmap-weekday",
+                    text:
+                        r % 2 === 0
+                            ? new Date(2024, 0, 1 + r).toLocaleDateString(undefined, {
+                                  weekday: "short",
+                              })
+                            : "",
+                });
+                l.setCssProps({ height: "11px", "line-height": "11px" });
+            }
+            const sm = summarizeHeatmap(weeksData);
+            summary.setText(
+                sm.activeDays === 0
+                    ? ""
+                    : msg("STATS_HEATMAP_STATS", {
+                          days: sm.activeDays,
+                          longest: sm.longestStreak,
+                          best: sm.bestDay,
+                          n: sm.bestCount,
+                      }),
+            );
+            for (const week of weeksData) {
                 const col = grid.createDiv({ cls: "sr-heatmap-week" });
                 const first = week.find((c) => c.inRange) ?? week[0];
                 const month = Number(first.date.slice(5, 7)) - 1;
@@ -663,6 +699,7 @@ export class StatisticsPage extends SettingsPage {
                         background: palette[cell.level],
                     });
                     if (!cell.inRange) el.addClass("sr-heatmap-out");
+                    if (cell.today) el.addClass("sr-heatmap-today");
                     el.setAttr(
                         "title",
                         msg("STATS_HEATMAP_CELL", { date: cell.date, count: cell.count }),

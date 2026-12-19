@@ -463,6 +463,14 @@ export class DataPage extends SettingsPage {
             )
             .addSetting(
                 this.toggleSetting(
+                    msg("ANKI_SET_CLEAR_TAGS_NAME"),
+                    msg("ANKI_SET_CLEAR_TAGS_DESC"),
+                    () => settings.ankiClearUnusedTags,
+                    (v) => (settings.ankiClearUnusedTags = v),
+                ),
+            )
+            .addSetting(
+                this.toggleSetting(
                     msg("ANKI_SET_CLEAN_DUPES_NAME"),
                     msg("ANKI_SET_CLEAN_DUPES_DESC"),
                     () => settings.ankiCleanMigrationDuplicates,
@@ -488,6 +496,11 @@ export class DataPage extends SettingsPage {
                     .addButton((button) =>
                         button.setButtonText(msg("ANKI_BTN_PREVIEW")).onClick(async () => {
                             await anki.run(true);
+                        }),
+                    )
+                    .addButton((button) =>
+                        button.setButtonText(msg("ANKI_BTN_CLEAR_TAGS")).onClick(async () => {
+                            await anki.clearUnusedTags();
                         }),
                     )
                     .addButton((button) =>

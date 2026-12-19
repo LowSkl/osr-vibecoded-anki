@@ -100,6 +100,7 @@ export interface SRSettings {
     ankiIncludeContext: boolean;
     ankiDeleteOrphans: boolean;
     ankiCleanMigrationDuplicates: boolean;
+    ankiClearUnusedTags: boolean;
     ankiSyncReviews: boolean;
 
     // study modes
@@ -222,6 +223,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
     ankiIncludeContext: true,
     ankiDeleteOrphans: false,
     ankiCleanMigrationDuplicates: false,
+    ankiClearUnusedTags: false,
     ankiSyncReviews: false,
 
     // study modes

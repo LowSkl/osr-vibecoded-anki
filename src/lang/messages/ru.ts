@@ -125,6 +125,15 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     ANKI_MEMBERSHIP_TAGS: "лишние теги колод в Anki: ${tags}",
     ANKI_MEMBERSHIP_OPEN_NOTE: "Открыть заметку",
     ANKI_MEMBERSHIP_OPEN_ANKI: "Показать в Anki",
+    ANKI_BTN_CLEAR_TAGS: "Очистить неиспользуемые теги",
+    ANKI_CMD_CLEAR_TAGS: "Очистить неиспользуемые теги в Anki",
+    ANKI_TAGS_CLEARED: "Anki: из списка тегов удалено неиспользуемых: ${n}.",
+    ANKI_TAGS_REMOVED: "Anki: лишние теги колод убраны у заметок: ${n}.",
+    ANKI_SET_CLEAR_TAGS_NAME: "Чистить неиспользуемые теги после синхронизации",
+    ANKI_SET_CLEAR_TAGS_DESC:
+        "После синхронизации просит Anki убрать теги, которые не использует ни одна заметка (например, старые теги колод). Безопасно: используемые теги не затрагиваются.",
+    ANKI_MEMBERSHIP_REMOVE_TAGS: "Убрать лишние теги",
+    ANKI_MEMBERSHIP_REMOVE_ALL: "Убрать все лишние теги колод в Anki (заметок: ${n})",
     ANKI_SET_REVIEWS_NAME: "Синхронизировать историю повторений с Anki",
     ANKI_SET_REVIEWS_DESC:
         "Повторения, сделанные в Anki, применяются к вашим карточкам в Obsidian, а оценки из Obsidian отправляются в Anki. Отправляются только повторения, сделанные ПОСЛЕ включения этой настройки. В Anki оценки попадают со временем синхронизации, а у каждой стороны свой планировщик, поэтому сроки близки, но не совпадают.",
@@ -328,6 +337,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STUDY_POEM_CUE: "Показывать только предыдущую строку",
     STUDY_POEM_HINT_2: "Подсказка: первые буквы",
     STUDY_POEM_MISSING: "Пропущено: ${words}",
+    STATS_HEATMAP_STATS:
+        "Активных дней: ${days} · самый длинный стрик: ${longest} · лучший день: ${best} (${n})",
     STATS_HEATMAP_DAY: "${date}: повторений ${count}, верно ${acc}%",
     STATS_HEATMAP_DAY_EMPTY: "${date}: повторений нет",
     STUDY_CMD_WEAK: "Повторить слабые карточки (умная сессия)",

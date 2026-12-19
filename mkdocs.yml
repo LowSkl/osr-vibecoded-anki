@@ -55,10 +55,14 @@ nav:
           - Reviewing & Cramming: flashcards/reviewing.md
           - Statistics: flashcards/statistics.md
     - Notes: notes.md
-    - Anki Sync: anki-sync.md
-    - Study Modes: study-modes.md
-    - Gamification: gamification.md
-    - Local AI (Ollama): local-ai.md
+    - Fork Features:
+          - Overview: fork-overview.md
+          - Study Modes: study-modes.md
+          - AI Features: local-ai.md
+          - Statistics & Review Log: review-log.md
+          - Gamification: gamification.md
+          - Anki Sync: anki-sync.md
+          - Fork Settings & Commands: fork-settings.md
     - User Options & Commands:
           - User Options: user-options.md
           - Commands: plugin-commands.md

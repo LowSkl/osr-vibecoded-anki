@@ -6,10 +6,19 @@ export interface HeatCell {
     level: 0 | 1 | 2 | 3 | 4;
     /** false = padding cell outside the requested range */
     inRange: boolean;
+    today: boolean;
 }
 
-export function heatLevel(count: number): 0 | 1 | 2 | 3 | 4 {
+/** With a daily goal the shades are relative to it: the darkest one means "goal reached". */
+export function heatLevel(count: number, goal = 0): 0 | 1 | 2 | 3 | 4 {
     if (count <= 0) return 0;
+    if (goal > 0) {
+        const p = count / goal;
+        if (p < 0.34) return 1;
+        if (p < 0.67) return 2;
+        if (p < 1) return 3;
+        return 4;
+    }
     if (count <= 2) return 1;
     if (count <= 5) return 2;
     if (count <= 9) return 3;
@@ -21,7 +30,12 @@ export const dayKey = (d: Date) =>
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** GitHub-style year grid: columns = weeks (Mon..Sun), rows = 7 days. */
-export function buildYearHeatmap(log: ReviewLogEntry[], now: number, days = 365): HeatCell[][] {
+export function buildYearHeatmap(
+    log: ReviewLogEntry[],
+    now: number,
+    days = 365,
+    goal = 0,
+): HeatCell[][] {
     const end = new Date(now);
     end.setHours(0, 0, 0, 0);
     const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
@@ -49,9 +63,44 @@ export function buildYearHeatmap(log: ReviewLogEntry[], now: number, days = 365)
             );
             const inRange = d.getTime() >= start.getTime() && d.getTime() <= end.getTime();
             const c = inRange ? (counts.get(dayKey(d)) ?? 0) : 0;
-            week.push({ date: dayKey(d), count: c, level: inRange ? heatLevel(c) : 0, inRange });
+            week.push({
+                date: dayKey(d),
+                count: c,
+                level: inRange ? heatLevel(c, goal) : 0,
+                inRange,
+                today: d.getTime() === end.getTime(),
+            });
         }
         weeks.push(week);
     }
     return weeks;
+}
+
+export interface HeatSummary {
+    activeDays: number;
+    longestStreak: number;
+    bestDay: string;
+    bestCount: number;
+}
+
+/** Totals over the in-range cells of a grid built by buildYearHeatmap. */
+export function summarizeHeatmap(weeks: HeatCell[][]): HeatSummary {
+    const cells = weeks.flat().filter((c) => c.inRange);
+    let activeDays = 0;
+    let run = 0;
+    let longestStreak = 0;
+    let bestDay = "";
+    let bestCount = 0;
+    for (const c of cells) {
+        if (c.count > 0) {
+            activeDays++;
+            run++;
+            longestStreak = Math.max(longestStreak, run);
+            if (c.count > bestCount) {
+                bestCount = c.count;
+                bestDay = c.date;
+            }
+        } else run = 0;
+    }
+    return { activeDays, longestStreak, bestDay, bestCount };
 }

@@ -8,7 +8,12 @@ import {
     SyncProblem,
 } from "src/anki/anki-types";
 import { OrdLookup, planReviewSync, PullItem, ReviewSyncPlan } from "src/anki/review-sync-planner";
-import { PendingReview, ReviewSyncState, ReviewSyncStateStore } from "src/anki/review-sync-state";
+import {
+    MAX_OWN_REVLOG_IDS,
+    PendingReview,
+    ReviewSyncState,
+    ReviewSyncStateStore,
+} from "src/anki/review-sync-state";
 import { msg } from "src/lang/messages/translate";
 
 export interface ReviewSyncReport {
@@ -194,6 +199,7 @@ export async function runReviewSync(
             ...current,
             watermark,
             ignoredRevlogIds: ignored,
+            ownRevlogIds: [...(current.ownRevlogIds ?? []), ...ownIds].slice(-MAX_OWN_REVLOG_IDS),
             pending: withoutPending(current.pending, [...sent, ...discarded]),
         };
     });

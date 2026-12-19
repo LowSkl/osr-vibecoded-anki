@@ -74,10 +74,15 @@ export function planReviewSync(
     ordOf: OrdLookup,
 ): ReviewSyncPlan {
     const revlog = parseRevlog(raw);
-    const newestAnki = new Map<number, number>();
-    for (const [cardId, revs] of revlog)
-        newestAnki.set(cardId, revs.length > 0 ? revs[revs.length - 1].id : 0);
     const ignored = new Set(state.ignoredRevlogIds);
+    // Rows we created ourselves by pushing (answerCards stamps them with the push time, later than
+    // the real Obsidian review) must not make a genuine Obsidian grade look "older than Anki".
+    const own = new Set(state.ownRevlogIds ?? []);
+    const newestAnki = new Map<number, number>();
+    for (const [cardId, revs] of revlog) {
+        const real = revs.filter((r) => !own.has(r.id));
+        newestAnki.set(cardId, real.length > 0 ? real[real.length - 1].id : 0);
+    }
     const plan: ReviewSyncPlan = {
         pull: [],
         push: [],

@@ -16,6 +16,9 @@ export class AnkiReportModal extends Modal {
         private readonly newIdCount: number,
         private readonly onDeleteOrphans?: (noteIds: number[]) => Promise<void>,
         private readonly onOpenInAnki?: (noteId: number) => Promise<void>,
+        private readonly onRemoveTags?: (
+            items: { noteId: number; tags: string[] }[],
+        ) => Promise<void>,
     ) {
         super(app);
     }
@@ -177,6 +180,19 @@ export class AnkiReportModal extends Modal {
             cls: "setting-item-description",
             text: msg("ANKI_MEMBERSHIP_HINT"),
         });
+        const stale = items.filter((c) => c.extraDeckTags.length > 0);
+        if (this.onRemoveTags && stale.length > 0) {
+            const all = contentEl.createEl("button", {
+                cls: "mod-warning",
+                text: msg("ANKI_MEMBERSHIP_REMOVE_ALL", { n: stale.length }),
+            });
+            all.addEventListener("click", () => {
+                all.disabled = true;
+                void this.onRemoveTags?.(
+                    stale.map((c) => ({ noteId: c.noteId, tags: c.extraDeckTags })),
+                );
+            });
+        }
         const box = contentEl.createDiv();
         box.setCssProps({ "max-height": "260px", "overflow-y": "auto", flex: "0 0 auto" });
         for (const c of items.slice(0, 200)) {
@@ -197,6 +213,13 @@ export class AnkiReportModal extends Modal {
                 "click",
                 () => void this.openNote(c),
             );
+            if (this.onRemoveTags && c.extraDeckTags.length > 0) {
+                const rm = row.createEl("button", { text: msg("ANKI_MEMBERSHIP_REMOVE_TAGS") });
+                rm.addEventListener("click", () => {
+                    rm.disabled = true;
+                    void this.onRemoveTags?.([{ noteId: c.noteId, tags: c.extraDeckTags }]);
+                });
+            }
             if (this.onOpenInAnki)
                 row.createEl("button", {
                     text: msg("ANKI_MEMBERSHIP_OPEN_ANKI"),

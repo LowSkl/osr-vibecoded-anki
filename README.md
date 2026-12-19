@@ -14,6 +14,19 @@ Fight the forgetting curve by reviewing flashcards & notes using the FSRS or the
 
 <br/>
 
+## Fork features🚀
+
+This fork adds study tools, local AI, learning analytics, gamification and a two-way Anki sync on top of the original plugin. Each can be switched off. Start with the [overview](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/fork-overview.md).
+
+- **Study modes**: [type your answer](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/study-modes.md#type-your-answer), [blurting](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/study-modes.md#blurting), [poem trainer](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/study-modes.md#poem-trainer), [smart sessions](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/study-modes.md#smart-session) with leech and "repeat mistakes" modes
+- **AI** (Ollama or any OpenAI-compatible endpoint): [card generation, meaning check, "explain my mistake"](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/local-ai.md)
+- **Analytics**: [review log, accuracy, leeches, mastery radar, activity calendar](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/review-log.md)
+- **Gamification**: [daily goal, streak freezes, custom badges](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/gamification.md)
+- **Anki**: [content and review-history sync, deck copies, cleanup tools, difference report](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/anki-sync.md)
+- **Reference**: [all settings and commands](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/fork-settings.md)
+
+<br/>
+
 ## Features⚡
 
 #### Reviewing Flashcards🗃️

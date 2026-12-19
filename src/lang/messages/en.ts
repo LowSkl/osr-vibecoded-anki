@@ -128,6 +128,15 @@ export const EN_MESSAGES = {
     ANKI_MEMBERSHIP_TAGS: "extra deck tags in Anki: ${tags}",
     ANKI_MEMBERSHIP_OPEN_NOTE: "Open note",
     ANKI_MEMBERSHIP_OPEN_ANKI: "Show in Anki",
+    ANKI_BTN_CLEAR_TAGS: "Clear unused tags",
+    ANKI_CMD_CLEAR_TAGS: "Clear unused tags in Anki",
+    ANKI_TAGS_CLEARED: "Anki: removed ${n} unused tag(s) from the tag list.",
+    ANKI_TAGS_REMOVED: "Anki: removed extra deck tags from ${n} note(s).",
+    ANKI_SET_CLEAR_TAGS_NAME: "Clear unused tags after each sync",
+    ANKI_SET_CLEAR_TAGS_DESC:
+        "After a sync, ask Anki to drop tags that no note uses any more (for example old deck tags). Safe: used tags are never touched.",
+    ANKI_MEMBERSHIP_REMOVE_TAGS: "Remove extra tags",
+    ANKI_MEMBERSHIP_REMOVE_ALL: "Remove all extra deck tags in Anki (${n} notes)",
     ANKI_SET_REVIEWS_NAME: "Sync review history with Anki",
     ANKI_SET_REVIEWS_DESC:
         "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",
@@ -332,6 +341,8 @@ export const EN_MESSAGES = {
     STUDY_POEM_CUE: "Show only the previous line",
     STUDY_POEM_HINT_2: "Hint: first letters",
     STUDY_POEM_MISSING: "Missing: ${words}",
+    STATS_HEATMAP_STATS:
+        "Active days: ${days} · longest streak: ${longest} · best day: ${best} (${n})",
     STATS_HEATMAP_DAY: "${date}: ${count} review(s), ${acc}% correct",
     STATS_HEATMAP_DAY_EMPTY: "${date}: no reviews",
     STUDY_CMD_WEAK: "Review weak cards (smart session)",

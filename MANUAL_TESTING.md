@@ -128,6 +128,29 @@ Needs Ollama running and a model (`ollama pull qwen2.5:7b`).
 - [ ] A wrong statement in your recall appears under "Things that contradict the note"
 - [ ] A model that answers with garbage shows an error notice, and the app keeps working
 
+## 6b. Smart sessions, leeches, poem trainer
+
+- [ ] Answer a card in a subdeck with _Good_ during **Review weak cards**: it leaves the queue and the counter goes down.
+- [ ] _Smart session size_ = 5 limits the session; leech cards (4× Again) come first.
+- [ ] Closing the session shows the summary; **Repeat mistakes** starts a cram round and does not change intervals in `data.json`.
+- [ ] **Review leech cards** shows a notice when there are none.
+- [ ] Poem trainer: start from line 3, hint twice, strict mode, previous-line-only.
+
+## 6c. Statistics, calendar, gamification
+
+- [ ] Calendar follows the Period dropdown; clicking a day shows count, % correct and deck chips.
+- [ ] Weekday and month labels, legend, today outline and the summary line are visible.
+- [ ] Set a daily goal: status bar shows `N d streak · x/goal`, notice appears once at the goal.
+- [ ] Add a custom badge with the form, then edit `customBadges` in `data.json` (typo in `metric` is ignored); delete with ×.
+- [ ] Streak freeze: miss exactly one day after a streak; on the next start a freeze is spent and the streak survives.
+
+## 6d. Anki extras
+
+- [ ] Deck-copy mode: grade a card in Obsidian, sync, both copies get a review. Grade copy A in Anki, sync: copy B is mirrored, no duplicate review in Obsidian's log.
+- [ ] Report: leftover deck copies are marked `⧉`; _Select leftover deck copies_ and delete.
+- [ ] Deck differences block: **Open note**, **Show in Anki**, **Remove extra tags** work.
+- [ ] _Clear unused tags_ button and command report a count; the after-sync setting works.
+
 ## 7. Regression: the original plugin
 
 - [ ] A normal flashcard review (without the new options) works, ratings update the schedule comments

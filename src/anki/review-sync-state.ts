@@ -23,8 +23,15 @@ export interface ReviewSyncState {
     version: 1;
     watermark: number;
     ignoredRevlogIds: number[];
+    /**
+     * Revlog rows created by OUR pushes (stamped with the push time, not the real review time).
+     * Kept (bounded) so they never count as "a newer review made in Anki".
+     */
+    ownRevlogIds?: number[];
     pending: PendingReview[];
 }
+
+export const MAX_OWN_REVLOG_IDS = 5000;
 
 /** Safety valve if Anki is never reachable: oldest reviews are dropped first. */
 export const MAX_PENDING_REVIEWS = 20000;
@@ -51,6 +58,11 @@ export function parseState(text: string | null): ReviewSyncState {
     }
     if (Array.isArray(o.ignoredRevlogIds)) {
         state.ignoredRevlogIds = o.ignoredRevlogIds.filter(
+            (x): x is number => typeof x === "number" && Number.isFinite(x),
+        );
+    }
+    if (Array.isArray(o.ownRevlogIds)) {
+        state.ownRevlogIds = o.ownRevlogIds.filter(
             (x): x is number => typeof x === "number" && Number.isFinite(x),
         );
     }
