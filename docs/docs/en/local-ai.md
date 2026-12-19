@@ -12,11 +12,7 @@ AI verdict on your answer is only a hint (it never rates the card for you), and 
 is labelled as AI output. The note always remains the source of truth.
 
 ## Setup
-
-!!! note "📸 SCREENSHOT: ai-settings"
-**Save as:** `docs/media/en/ai-settings.png`
-**Capture:** Settings → Data → Local AI section with the provider dropdown, URL, model and the Detect models button visible.
-**Then replace this block with:** `![ai-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-settings.png)`
+![ai-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-settings.png)
 
 1. Pick the **AI provider** in _Settings → Data → Local AI_.
 2. **Ollama:** install and start it, then `ollama pull qwen2.5:7b` (or `llama3.1:8b`). Press **Detect
@@ -38,12 +34,6 @@ retried automatically with a growing delay before you see an error.
 ## Generate flashcards from a note
 
 Command: **Generate flashcards from the active note with local AI**.
-
-!!! note "📸 SCREENSHOT: ai-cards-setup"
-**Save as:** `docs/media/en/ai-cards-setup.png`
-**Capture:** The first step of the AI flashcards window: card type dropdown (mixed / basic / cloze), the extra instructions box and the two buttons Generate here / Generate in background.
-**Then replace this block with:** `![ai-cards-setup](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-cards-setup.png)`
-
 1. **Setup step.** Choose the card type (**mixed**, **basic** or **cloze**) and optionally add your own
    instructions ("focus on dates", "answer in English"). **Generate here** keeps the window open;
    **Generate in background** closes it and shows progress in the status bar, with a way to cancel.
@@ -51,11 +41,7 @@ Command: **Generate flashcards from the active note with local AI**.
    asked for atomic cards: one fact per card, questions that make sense without the note, short answers,
    in the language of the note. Cloze cards are suggested for definitions.
 3. **Review step.** Each suggestion appears in an editable box in **your own card syntax**:
-
-!!! note "📸 SCREENSHOT: ai-cards-review"
-**Save as:** `docs/media/en/ai-cards-review.png`
-**Capture:** The review step with several suggested cards: one ticked, one unticked with the 'Already in the note' flag, one with a length warning.
-**Then replace this block with:** `![ai-cards-review](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-cards-review.png)`
+![ai-cards-review](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-cards-review.png)
 
 - untick the cards you do not want, edit the ones you like;
 - too-long cards and clozes that hide too much carry a warning;
@@ -75,11 +61,6 @@ With [Type your answer](study-modes.md#type-your-answer) on, the answer screen g
 with AI** button. The model compares your answer with the real one **by meaning** (a paraphrase counts)
 and gives a verdict (`✓ Correct in meaning`, `~ Partly right`, `✗ Not correct`; for a wrong answer it can name the part that contradicts the answer). The verdict **highlights** the matching
 rating button but never presses it.
-
-!!! note "📸 SCREENSHOT: ai-answer-check"
-**Save as:** `docs/media/en/ai-answer-check.png`
-**Capture:** A card after revealing: the word-by-word comparison, the AI verdict line and the outlined rating button.
-**Then replace this block with:** `![ai-answer-check](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-answer-check.png)`
 
 The setting **Also check typed answers with AI automatically** (_Settings → Flashcards → Flashcard review_)
 runs the check for every revealed answer (slower, needs the model to be reachable). A reminder that

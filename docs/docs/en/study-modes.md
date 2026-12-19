@@ -72,11 +72,6 @@ deck and card_ mixes cards of all decks instead of finishing one topic at a time
 Command: **Review weak cards (smart session)**. A session built from your own results (see
 [Statistics & review log](review-log.md)) instead of from a deck you pick.
 
-!!! note "📸 SCREENSHOT: smart-session"
-**Save as:** `docs/media/en/smart-session.png`
-**Capture:** Command palette showing the three commands (smart session, leech cards, poem trainer) or the review screen during a smart session with several decks interleaved.
-**Then replace this block with:** `![smart-session](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/smart-session.png)`
-
 - **Which cards:** the due cards of the **three weakest subjects** (lowest decayed accuracy) plus any
   subject that contains leeches. With no accuracy data yet it simply uses all subjects.
 - **Interleaved round-robin:** the next card always comes from the next deck in turn, so topics alternate
@@ -90,10 +85,7 @@ Command: **Review weak cards (smart session)**. A session built from your own re
 When the session ends a window shows how many cards you did, your accuracy, the minutes spent, the decks
 that need more work and the cards you missed.
 
-!!! note "📸 SCREENSHOT: session-summary"
-**Save as:** `docs/media/en/session-summary.png`
-**Capture:** The 'Session complete' window with the three tiles, 'Needs work' line, the missed-cards list and the Repeat mistakes button.
-**Then replace this block with:** `![session-summary](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/session-summary.png)`
+![session-summary](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/session-summary.png)
 
 **Repeat mistakes (N)** starts a cram-style round with only the cards you failed. It **never changes their
 schedule**, so practising them again cannot inflate their intervals.
@@ -108,10 +100,7 @@ with normal scheduling. If there are none you get a notice instead of an empty s
 Command: **Poem trainer: recall the active note line by line**. For poems, lyrics you are allowed to
 memorise, prayers, formulas: any text where the exact order of lines matters.
 
-!!! note "📸 SCREENSHOT: poem-trainer"
-**Save as:** `docs/media/en/poem-trainer.png`
-**Capture:** The poem trainer window mid-way: earlier lines visible, the input for the next line, the Hint and Check buttons, the Start from / Strict / Previous-line-only options at the top.
-**Then replace this block with:** `![poem-trainer](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/poem-trainer.png)`
+![poem-trainer](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/poem-trainer.png)
 
 1. The note is split into lines (empty lines, headings, tags and frontmatter are skipped).
 2. You see the lines so far and type the **next** line from memory, then press **Enter** or _Check line_.

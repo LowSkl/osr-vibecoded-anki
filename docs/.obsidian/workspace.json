@@ -1,0 +1,201 @@
+{
+  "main": {
+    "id": "a645dd273db9574e",
+    "type": "split",
+    "children": [
+      {
+        "id": "b3c7b70ee1ecbaf5",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "5feda116376a2ddd",
+            "type": "leaf",
+            "state": {
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "New tab"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "d332a374d5a6d979",
+    "type": "split",
+    "children": [
+      {
+        "id": "5e23f68036cc926f",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "8d3d0ae4ac7a5de6",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "642a2dac4b0b4d32",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "screenshot",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "61ae9a5a30adba7f",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ],
+        "currentTab": 1
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "37221f74c3717192",
+    "type": "split",
+    "children": [
+      {
+        "id": "cd688b22898876cb",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "3e79980299dca812",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "9eeecae9e52bc232",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "77d841a134449ca8",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "d6cea74d7e415405",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "ebb1812c930f88dc",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "5feda116376a2ddd",
+  "lastOpenFiles": [
+    "docs/en/study-modes.md",
+    "docs/zh/flashcards.md",
+    "media/en/session-summary.png",
+    "media/en/Pasted image.png",
+    "media/en/poem-trainer.png",
+    "docs/en/review-log.md",
+    "SCREENSHOTS_TODO.md",
+    "media/en/heatmap-calendar.png",
+    "media/en/mastery-radar.png",
+    "docs/en/local-ai.md",
+    "docs/en/gamification.md",
+    "docs/en/fork-overview.md",
+    "docs/en/anki-sync.md"
+  ]
+}

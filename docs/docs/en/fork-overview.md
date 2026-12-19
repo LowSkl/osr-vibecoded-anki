@@ -6,10 +6,7 @@ of **study tools**, **local AI**, **learning analytics**, **gamification** and a
 Every new feature can be switched off, and none of them changes how your cards are scheduled unless a
 page below says so explicitly.
 
-!!! note "📸 SCREENSHOT: overview-toolbar"
-**Save as:** `docs/media/en/overview-toolbar.png`
-**Capture:** The plugin's review screen with a card open, so the new buttons (Check meaning with AI, Explain my mistake) are visible next to the answer box.
-**Then replace this block with:** `![overview-toolbar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/overview-toolbar.png)`
+![overview-toolbar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/overview-toolbar.png)
 
 | Area             | What you get                                                                                            | Page                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |

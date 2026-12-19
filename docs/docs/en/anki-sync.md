@@ -10,12 +10,7 @@ Card _content_ flows Obsidian → Anki. Optionally (setting _Sync review history
 _review history_ flows both ways, see [Review history](#review-history) below.
 
 ## Setup
-
-!!! note "📸 SCREENSHOT: anki-settings"
-**Save as:** `docs/media/en/anki-settings.png`
-**Capture:** Settings → Data → Anki sync: URL, root deck, multi-deck mode, the cleanup toggles and the Actions buttons.
-**Then replace this block with:** `![anki-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-settings.png)`
-
+![anki-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-settings.png)
 1. In Anki (desktop) install the AnkiConnect add-on (code `2055492159`) and restart Anki.
 2. In the plugin settings open **Data → Anki sync** and press **Test connection**.
 3. Run the command **Preview Anki sync (dry run, changes nothing)**.
@@ -55,10 +50,7 @@ synced. The preview lists them. Add a line after the code block or give the card
 
 ## Orphans and leftover deck copies
 
-!!! note "📸 SCREENSHOT: anki-orphans"
-**Save as:** `docs/media/en/anki-orphans.png`
-**Capture:** The sync report's orphan list grouped by deck, with Select all / Select none / Select leftover deck copies and the Delete selected button.
-**Then replace this block with:** `![anki-orphans](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-orphans.png)`
+![anki-orphans](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-orphans.png)
 
 Anki notes whose card no longer exists in Obsidian are listed in the sync report as _orphans_. The
 list is grouped by deck: tick single notes, a whole deck (checkbox next to the deck name), **Select
@@ -135,10 +127,7 @@ In the second mode a grade belongs to **all copies**:
 
 ## Deck differences report
 
-!!! note "📸 SCREENSHOT: anki-membership"
-**Save as:** `docs/media/en/anki-membership.png`
-**Capture:** The 'Deck differences' block of the sync report with a few rows, each with Open note / Show in Anki / Remove extra tags buttons.
-**Then replace this block with:** `![anki-membership](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-membership.png)`
+![anki-orphans](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-orphans.png)
 
 The sync report lists cards whose deck or `deck::` tags differ between Anki and Obsidian. It is a
 **report only**: nothing is written to your notes. Each row has **Open note** (jumps to the card's

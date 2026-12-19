@@ -30,17 +30,8 @@ A card answered **Again four or more times in a row** is a _leech_. During revie
 log also counts it toward its deck, so decks with leeches join smart sessions. A leech stops being one as
 soon as you answer it better than Again.
 
-!!! note "📸 SCREENSHOT: leech-card"
-**Save as:** `docs/media/en/leech-card.png`
-**Capture:** A flashcard in review with the red leech bar visible.
-**Then replace this block with:** `![leech-card](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/leech-card.png)`
-
 ## Mastery profile (radar)
-
-!!! note "📸 SCREENSHOT: mastery-radar"
-**Save as:** `docs/media/en/mastery-radar.png`
-**Capture:** Statistics page: the radar chart with several decks as axes, and the table underneath.
-**Then replace this block with:** `![mastery-radar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/mastery-radar.png)`
+![mastery-radar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/mastery-radar.png)
 
 One axis per subject deck. Three measures:
 
@@ -54,20 +45,11 @@ The sortable table below lists cards, new / young / mature counts, coverage, acc
 per deck.
 
 ## Activity: charts and calendar
-
-!!! note "📸 SCREENSHOT: activity-charts"
-**Save as:** `docs/media/en/activity-charts.png`
-**Capture:** The 30-day and 365-day bar charts with the summary line (current streak, total reviews).
-**Then replace this block with:** `![activity-charts](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/activity-charts.png)`
-
 - **30-day and 365-day bars**: reviews per day, with your current streak and the total in the summary.
 - **Review calendar** (GitHub style): one square per day, weeks as columns, weekday labels on the left and
   month labels on top. Today has an outline.
 
-!!! note "📸 SCREENSHOT: heatmap-calendar"
-**Save as:** `docs/media/en/heatmap-calendar.png`
-**Capture:** The review calendar for period 'year' with a day clicked, so the detail line and deck chips under it are visible.
-**Then replace this block with:** `![heatmap-calendar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/heatmap-calendar.png)`
+![heatmap-calendar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/heatmap-calendar.png)
 
 - It follows the **Period** dropdown of the page (month, quarter, year, lifetime up to 5 years).
 - **Shades** are relative to your [daily goal](gamification.md#daily-goal) when one is set (darkest =
