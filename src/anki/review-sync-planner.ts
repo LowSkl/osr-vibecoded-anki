@@ -2,6 +2,9 @@ import { RawRevlogEntry } from "src/anki/anki-connect-client";
 import { AnkiCardRef, AnkiReview } from "src/anki/anki-types";
 import { PendingReview, ReviewSyncState } from "src/anki/review-sync-state";
 
+/** `<id>::deckN` (extra-deck copy of a card) -> `<id>`. */
+export const baseObsidianId = (id: string): string => id.replace(/::deck\d+$/, "");
+
 /** Anki revlog types that change scheduling: 0 learn, 1 review, 2 relearn. */
 const SCHEDULING_TYPES = new Set([0, 1, 2]);
 
@@ -99,10 +102,26 @@ export function planReviewSync(
     }
 
     // ---- Obsidian -> Anki ----
-    const cardByKey = new Map<string, AnkiCardRef>();
-    for (const c of cards) cardByKey.set(`${c.obsidianId}#${c.ord}`, c);
+    // One Obsidian card can live in several Anki notes (one per deck: `<id>`, `<id>::deck1`, ...).
+    // Anki cannot put a card in two decks, so every copy is a separate Anki card, and a grade
+    // belongs to all of them.
+    const copies = new Map<string, AnkiCardRef[]>();
+    for (const c of cards) {
+        const k = `${baseObsidianId(c.obsidianId)}#${c.ord}`;
+        copies.set(k, [...(copies.get(k) ?? []), c]);
+    }
 
     const pushByCard = new Map<number, PushItem>();
+    const addPush = (card: AnkiCardRef, review: PendingReview): void => {
+        let item = pushByCard.get(card.cardId);
+        if (!item) {
+            item = { obsidianId: card.obsidianId, ord: card.ord, cardId: card.cardId, reviews: [] };
+            pushByCard.set(card.cardId, item);
+            plan.push.push(item);
+        }
+        item.reviews.push(review);
+    };
+
     const ordered = [...state.pending].sort((a, b) => a.at - b.at);
     for (const p of ordered) {
         const ord = ordOf(p.obsidianId, p.cardIdx);
@@ -110,24 +129,37 @@ export function planReviewSync(
             plan.discard.push(p);
             continue;
         }
-        const card = ord === undefined ? undefined : cardByKey.get(`${p.obsidianId}#${ord}`);
-        if (!card) {
+        const targets = ord === undefined ? [] : (copies.get(`${p.obsidianId}#${ord}`) ?? []);
+        if (targets.length === 0) {
             plan.waiting.push(p);
             continue;
         }
-        // LWW: an Obsidian grade older than the newest Anki review is superseded; drop it
-        // (answerCards stamps "now", so pushing it would overwrite a newer Anki review).
-        if (p.at <= (newestAnki.get(card.cardId) ?? 0)) {
-            plan.discard.push(p);
-            continue;
+        let taken = false;
+        for (const card of targets) {
+            // LWW per copy: an Obsidian grade older than the newest Anki review of that copy is
+            // superseded (answerCards stamps "now", so it would overwrite a newer review).
+            if (p.at <= (newestAnki.get(card.cardId) ?? 0)) continue;
+            addPush(card, p);
+            taken = true;
         }
-        let item = pushByCard.get(card.cardId);
-        if (!item) {
-            item = { obsidianId: card.obsidianId, ord: card.ord, cardId: card.cardId, reviews: [] };
-            pushByCard.set(card.cardId, item);
-            plan.push.push(item);
+        if (!taken) plan.discard.push(p);
+    }
+
+    // ---- Anki -> sibling copies in Anki ----
+    // A review done on one copy in Anki counts for the whole card: mirror it to the other copies
+    // (unless a copy has reviews of its own in this batch, or a newer review than this one).
+    const pulledCards = new Set(plan.pull.map((x) => x.cardId));
+    for (const item of plan.pull) {
+        const self = cards.find((c) => c.cardId === item.cardId);
+        if (!self) continue;
+        const key = `${baseObsidianId(self.obsidianId)}#${self.ord}`;
+        for (const sib of copies.get(key) ?? []) {
+            if (sib.cardId === self.cardId || pulledCards.has(sib.cardId)) continue;
+            for (const r of item.reviews) {
+                if (r.id <= (newestAnki.get(sib.cardId) ?? 0)) continue;
+                addPush(sib, { obsidianId: sib.obsidianId, cardIdx: -1, grade: r.grade, at: r.id });
+            }
         }
-        item.reviews.push(p);
     }
 
     return plan;

@@ -118,6 +118,13 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     ANKI_ORPHAN_SELECT_ALL: "Выбрать все",
     ANKI_ORPHAN_SELECT_NONE: "Снять выбор",
     ANKI_ORPHAN_SELECT_DUPES: "Выбрать остатки копий по колодам (${n})",
+    ANKI_MEMBERSHIP_HEADING: "Расхождения колод между Anki и Obsidian",
+    ANKI_MEMBERSHIP_HINT:
+        "Только отчёт: в твои заметки ничего не пишется. Если ты перенёс карточку в другую колоду в Anki, синхронизация вернёт её в колоду из Obsidian. Чтобы изменение закрепилось, поменяй тег или папку карточки в Obsidian (кнопка ниже). Синхронизация никогда не удаляет теги, поэтому тег колоды, удалённый в Obsidian, будет показываться здесь, пока ты не удалишь его в Anki.",
+    ANKI_MEMBERSHIP_DECK: "Obsidian: ${obsidian} · Anki: ${anki}",
+    ANKI_MEMBERSHIP_TAGS: "лишние теги колод в Anki: ${tags}",
+    ANKI_MEMBERSHIP_OPEN_NOTE: "Открыть заметку",
+    ANKI_MEMBERSHIP_OPEN_ANKI: "Показать в Anki",
     ANKI_SET_REVIEWS_NAME: "Синхронизировать историю повторений с Anki",
     ANKI_SET_REVIEWS_DESC:
         "Повторения, сделанные в Anki, применяются к вашим карточкам в Obsidian, а оценки из Obsidian отправляются в Anki. Отправляются только повторения, сделанные ПОСЛЕ включения этой настройки. В Anki оценки попадают со временем синхронизации, а у каждой стороны свой планировщик, поэтому сроки близки, но не совпадают.",

@@ -273,6 +273,11 @@ export class AnkiConnectClient {
         await this.invoke<unknown>("deleteNotes", { notes });
     }
 
+    /** Opens Anki's card browser with a search query (e.g. `nid:123`). */
+    async guiBrowse(query: string): Promise<void> {
+        await this.invoke<unknown>("guiBrowse", { query });
+    }
+
     /** `dataBase64` is the file content, base64 encoded. */
     async storeMediaFile(filename: string, dataBase64: string): Promise<void> {
         await this.invoke<unknown>("storeMediaFile", { filename, data: dataBase64 });

@@ -61,6 +61,22 @@ export interface RemoteNote {
     deckName: string | null;
 }
 
+/**
+ * Anki says a card belongs somewhere else than Obsidian does. Report only: the plugin never
+ * writes Anki-side membership into the vault.
+ */
+export interface MembershipConflict {
+    obsidianId: string;
+    noteId: number;
+    sourcePath: string;
+    lineNo: number;
+    /** Deck the card is in according to Obsidian / according to Anki. */
+    obsidianDeck: string;
+    ankiDeck: string | null;
+    /** `deck::…` tags present in Anki but not derived from Obsidian. */
+    extraDeckTags: string[];
+}
+
 export interface SyncProblem {
     kind:
         | "duplicate-id"

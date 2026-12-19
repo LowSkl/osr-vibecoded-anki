@@ -1,6 +1,6 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, TFile } from "obsidian";
 
-import { RemoteNote } from "src/anki/anki-types";
+import { MembershipConflict, RemoteNote } from "src/anki/anki-types";
 import { reviewStatusLines } from "src/anki/report-text";
 import { SyncReport } from "src/anki/sync-engine";
 import { summarizePlan } from "src/anki/sync-planner";
@@ -15,6 +15,7 @@ export class AnkiReportModal extends Modal {
         private readonly report: SyncReport,
         private readonly newIdCount: number,
         private readonly onDeleteOrphans?: (noteIds: number[]) => Promise<void>,
+        private readonly onOpenInAnki?: (noteId: number) => Promise<void>,
     ) {
         super(app);
     }
@@ -66,6 +67,7 @@ export class AnkiReportModal extends Modal {
             msg("ANKI_REPORT_LIST_ORPHANS"),
             report.plan.remove.map((n) => n.fields["ObsidianID"] ?? String(n.noteId)),
         );
+        this.membershipList(report.plan.membership);
         this.orphanPicker(report.plan.orphans);
         this.list(
             msg("ANKI_REPORT_LIST_PROBLEMS"),
@@ -162,6 +164,54 @@ export class AnkiReportModal extends Modal {
             btn.disabled = true;
             void this.onDeleteOrphans?.(ids).then(() => this.close());
         });
+    }
+
+    /** Report only: where Anki and Obsidian disagree about a card's deck, with jump buttons. */
+    private membershipList(items: MembershipConflict[]): void {
+        if (items.length === 0) return;
+        const { contentEl } = this;
+        contentEl.createEl("h4", {
+            text: `${msg("ANKI_MEMBERSHIP_HEADING")} (${items.length})`,
+        });
+        contentEl.createEl("p", {
+            cls: "setting-item-description",
+            text: msg("ANKI_MEMBERSHIP_HINT"),
+        });
+        const box = contentEl.createDiv();
+        box.setCssProps({ "max-height": "260px", "overflow-y": "auto", flex: "0 0 auto" });
+        for (const c of items.slice(0, 200)) {
+            const row = box.createDiv({ cls: "sr-blurt-row" });
+            const info = row.createDiv();
+            info.setCssProps({ flex: "1 1 auto" });
+            info.createDiv({ text: `${c.sourcePath}:${c.lineNo + 1}` });
+            const parts: string[] = [];
+            if (c.ankiDeck !== null && c.ankiDeck !== c.obsidianDeck)
+                parts.push(
+                    msg("ANKI_MEMBERSHIP_DECK", { obsidian: c.obsidianDeck, anki: c.ankiDeck }),
+                );
+            if (c.extraDeckTags.length > 0)
+                parts.push(msg("ANKI_MEMBERSHIP_TAGS", { tags: c.extraDeckTags.join(", ") }));
+            const detail = info.createDiv({ text: parts.join(" · ") });
+            detail.setCssProps({ color: "var(--text-muted)", "font-size": "12px" });
+            row.createEl("button", { text: msg("ANKI_MEMBERSHIP_OPEN_NOTE") }).addEventListener(
+                "click",
+                () => void this.openNote(c),
+            );
+            if (this.onOpenInAnki)
+                row.createEl("button", {
+                    text: msg("ANKI_MEMBERSHIP_OPEN_ANKI"),
+                }).addEventListener("click", () => void this.onOpenInAnki?.(c.noteId));
+        }
+        if (items.length > 200)
+            contentEl.createEl("p", { text: msg("ANKI_REPORT_MORE", { n: items.length - 200 }) });
+    }
+
+    private async openNote(c: MembershipConflict): Promise<void> {
+        const file = this.app.vault.getAbstractFileByPath(c.sourcePath);
+        if (!(file instanceof TFile)) return;
+        const leaf = this.app.workspace.getLeaf(false);
+        await leaf.openFile(file, { eState: { line: c.lineNo } });
+        this.close();
     }
 
     private list(title: string, items: string[]): void {

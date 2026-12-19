@@ -3,6 +3,7 @@ import {
     AnkiNoteKind,
     FIELD_OBSIDIAN_ID,
     FIELD_SYNC_HASH,
+    MembershipConflict,
     RemoteNote,
     SyncProblem,
 } from "src/anki/anki-types";
@@ -38,6 +39,8 @@ export interface SyncPlan {
      * `cleanMigrationDuplicates` is on.
      */
     migrationDuplicates: RemoteNote[];
+    /** Cards whose deck or deck tags differ between Anki and Obsidian (report only). */
+    membership: MembershipConflict[];
     unchanged: number;
     problems: SyncProblem[];
 }
@@ -62,6 +65,7 @@ export function planSync(
         replace: [],
         orphans: [],
         migrationDuplicates: [],
+        membership: [],
         unchanged: 0,
         problems: [],
     };
@@ -119,6 +123,21 @@ export function planSync(
         const missingTags = draft.tags.filter((t) => !remote.tags.includes(t));
         const tagsChanged = missingTags.length > 0;
         const deckChanged = remote.deckName !== null && remote.deckName !== draft.deckName;
+
+        const isDeckTag = (t: string) => /(^|::)deck::/.test(t);
+        const wanted = new Set(draft.tags.filter(isDeckTag));
+        const extraDeckTags = remote.tags.filter((t) => isDeckTag(t) && !wanted.has(t));
+        if (deckChanged || extraDeckTags.length > 0) {
+            plan.membership.push({
+                obsidianId: draft.obsidianId ?? "",
+                noteId: remote.noteId,
+                sourcePath: draft.sourcePath,
+                lineNo: draft.lineNo,
+                obsidianDeck: draft.deckName,
+                ankiDeck: remote.deckName,
+                extraDeckTags,
+            });
+        }
 
         if (!fieldsChanged && !tagsChanged && !deckChanged) {
             plan.unchanged++;

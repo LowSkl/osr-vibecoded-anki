@@ -121,6 +121,13 @@ export const EN_MESSAGES = {
     ANKI_ORPHAN_SELECT_ALL: "Select all",
     ANKI_ORPHAN_SELECT_NONE: "Select none",
     ANKI_ORPHAN_SELECT_DUPES: "Select leftover deck copies (${n})",
+    ANKI_MEMBERSHIP_HEADING: "Deck differences between Anki and Obsidian",
+    ANKI_MEMBERSHIP_HINT:
+        "Report only; nothing is written to your notes. If you moved a card to another deck in Anki, a sync moves it back to the deck Obsidian says. To make a change stick, change the card's tag or folder in Obsidian (button below). Sync never removes tags, so a deck tag you deleted in Obsidian keeps showing up here until you delete it in Anki.",
+    ANKI_MEMBERSHIP_DECK: "Obsidian: ${obsidian} · Anki: ${anki}",
+    ANKI_MEMBERSHIP_TAGS: "extra deck tags in Anki: ${tags}",
+    ANKI_MEMBERSHIP_OPEN_NOTE: "Open note",
+    ANKI_MEMBERSHIP_OPEN_ANKI: "Show in Anki",
     ANKI_SET_REVIEWS_NAME: "Sync review history with Anki",
     ANKI_SET_REVIEWS_DESC:
         "Reviews done in Anki are applied to your Obsidian cards, and grades you give in Obsidian are sent to Anki. Only reviews made AFTER you enable this are sent. Obsidian grades reach Anki stamped with the time of the sync, and each side keeps its own scheduler, so due dates are close but not identical.",

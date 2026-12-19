@@ -105,3 +105,30 @@ numbered and un-numbered clozes.
 - Needs Anki running. There is no AnkiWeb API.
 - Block ids of cards that already had a _foreign_ block id (not `^sr-id-…`) are combined with the note
   path to form the Anki id; renaming or moving such a note makes the old Anki note an orphan.
+
+## One card in several decks
+
+Anki has no "a card in two decks": a card belongs to exactly one deck, and decks are just where a card
+lives. Obsidian tags work the other way round (one note can carry any number of tags), so the plugin
+bridges the two:
+
+- **One note, decks as tags** (recommended): one Anki note in the first deck, the other decks as tags
+  (`deck::Name`). In Anki, study them with a filtered deck or a search such as `tag:deck::Name`.
+- **One note per deck**: a separate Anki note (a "copy") per deck, with ids `<id>`, `<id>::deck1`, ...
+
+In the second mode a grade belongs to **all copies**:
+
+- A review in Obsidian is sent to every copy (each copy keeps its own newer Anki review if it has one).
+- A review done on one copy in Anki is pulled into Obsidian and mirrored to the other copies, unless
+  that copy has reviews of its own in the same batch.
+- Copies' own revlog rows are marked as ours, so they never come back as new reviews.
+
+## Deck differences report
+
+The sync report lists cards whose deck or `deck::` tags differ between Anki and Obsidian. It is a
+**report only**: nothing is written to your notes. Each row has **Open note** (jumps to the card's
+line) and **Show in Anki** (opens the Anki browser on that note, via AnkiConnect `guiBrowse`).
+
+If you moved a card to another deck in Anki, the next sync moves it back to the deck Obsidian says.
+To make the change stick, change the card's tag or folder in Obsidian. Sync never removes tags, so a
+deck tag deleted in Obsidian keeps being listed until you delete it in Anki too.

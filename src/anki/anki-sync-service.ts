@@ -144,10 +144,22 @@ export class AnkiSyncService {
                 await this.plugin.dataManager.sync();
             }
 
-            new AnkiReportModal(this.plugin.app, report, collected.newIdCount, async (ids) => {
-                await this.createClient().deleteNotes(ids);
-                new Notice(msg("ANKI_ORPHAN_DELETED", { n: ids.length }));
-            }).open();
+            new AnkiReportModal(
+                this.plugin.app,
+                report,
+                collected.newIdCount,
+                async (ids) => {
+                    await this.createClient().deleteNotes(ids);
+                    new Notice(msg("ANKI_ORPHAN_DELETED", { n: ids.length }));
+                },
+                async (noteId) => {
+                    try {
+                        await this.createClient().guiBrowse(`nid:${noteId}`);
+                    } catch (e) {
+                        new Notice(`Anki: ${e instanceof Error ? e.message : String(e)}`, 8000);
+                    }
+                },
+            ).open();
             return report;
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
