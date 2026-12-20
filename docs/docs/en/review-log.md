@@ -31,11 +31,6 @@ cards under 32 days, mature cards, all), each with the last 30 days and all time
 With FSRS your **desired retention** is shown next to it, so you can see whether the scheduler delivers
 what you asked for.
 
-!!! note "📸 SCREENSHOT: true-retention"
-**Save as:** `docs/media/en/true-retention.png`
-**Capture:** Statistics page, the True retention block with young / mature / all rows filled in.
-**Then replace this block with:** `![true-retention](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/true-retention.png)`
-
 ## Accuracy and weak decks
 
 Accuracy per subject is the share of Good/Easy answers, with older reviews **fading out** (half-life 60
