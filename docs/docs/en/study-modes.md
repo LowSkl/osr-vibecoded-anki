@@ -118,3 +118,24 @@ Options (shown before the first line):
 | **Hint**                        | Level 1: the first word. Level 2: the first letter of every word. A line recalled with a hint is accepted but does not count toward the exact score. |
 
 The poem trainer never touches schedules or the review log.
+
+## Cloze deletions inside formulas
+
+Highlight clozes (`==answer==`) around a formula work as usual:
+
+```
+Kinetic energy: $E_k=$ ==$\frac{mv^2}{2}$==
+```
+
+You can also put the `==` markers **inside** the `$…$`:
+
+```
+$PV===\nu RT== = ==\frac{m}{M}RT==$
+```
+
+Before the cards are built, the plugin moves the markers out of the formula and splits it at the cloze
+boundaries (`$PV=$==$\nu RT$== $=$ ==$\frac{m}{M}RT$==`), both for Obsidian review and for the
+[Anki sync](anki-sync.md). In a run such as `===`, the last two `=` open the cloze and the rest belong to the
+formula; when closing, the first two `=` close it. Formulas with an odd number of `==` markers (for example
+a programming-style `$a == b$`) are left untouched. Your note is never rewritten: this happens only while
+the cards are being built.

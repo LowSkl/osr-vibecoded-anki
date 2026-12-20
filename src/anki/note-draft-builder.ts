@@ -4,6 +4,7 @@ import { convertToAnkiCloze } from "src/anki/cloze-converter";
 import { escapeHtml, markdownToAnkiHtml } from "src/anki/markdown-to-anki-html";
 import { hashToString } from "src/anki/obsidian-id";
 import { msg } from "src/lang/messages/translate";
+import { hoistClozeOutOfMath, usesHighlightClozes } from "src/utils/cloze-math";
 
 /** Plain data describing one Obsidian question; the Obsidian-coupled adapter fills it in. */
 export interface QuestionInput {
@@ -52,8 +53,11 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
     };
 
     if (input.type === "cloze") {
-        const raw = input.clozeText ?? "";
-        const result = convertToAnkiCloze(raw, input.clozePatterns ?? []);
+        const patterns = input.clozePatterns ?? [];
+        const raw = usesHighlightClozes(patterns)
+            ? hoistClozeOutOfMath(input.clozeText ?? "")
+            : (input.clozeText ?? "");
+        const result = convertToAnkiCloze(raw, patterns);
         if (result.ok === false) {
             return {
                 ok: false,

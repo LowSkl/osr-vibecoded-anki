@@ -2,6 +2,7 @@ import { ClozeCrafter, IClozeFormatter } from "clozecraft";
 
 import { CardType } from "src/data/data-structures/card/questions/question";
 import { SRSettings } from "src/data/settings";
+import { hoistClozeOutOfMath, usesHighlightClozes } from "src/utils/cloze-math";
 import { findLineIndexOfSearchStringIgnoringWs } from "src/utils/strings";
 
 export class CardFrontBack {
@@ -95,7 +96,11 @@ class QuestionTypeMultiLineReversed implements IQuestionTypeHandler {
 class QuestionTypeCloze implements IQuestionTypeHandler {
     expand(questionText: string, settings: SRSettings): CardFrontBack[] {
         const clozecrafter = new ClozeCrafter(settings.clozePatterns);
-        const clozeNote = clozecrafter.createClozeNote(questionText);
+        // `$a===x==b$`: take the ==cloze== markers out of the formula before cutting the clozes
+        const text = usesHighlightClozes(settings.clozePatterns)
+            ? hoistClozeOutOfMath(questionText)
+            : questionText;
+        const clozeNote = clozecrafter.createClozeNote(text);
 
         // Determine which question formatter to use based on settings (Cloze patterns as inputs or not).
         const clozeFormatter = settings.convertClozePatternsToInputs
