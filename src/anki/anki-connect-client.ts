@@ -253,6 +253,10 @@ export class AnkiConnectClient {
     }
 
     /** Returns one id per input note; null where Anki refused the note. */
+    addNote(note: AnkiAddNoteParams): Promise<number | null> {
+        return this.invoke<number | null>("addNote", { note });
+    }
+
     addNotes(notes: AnkiAddNoteParams[]): Promise<(number | null)[]> {
         return this.invoke<(number | null)[]>("addNotes", { notes });
     }

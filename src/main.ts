@@ -240,12 +240,14 @@ export default class SRPlugin extends Plugin {
     }
 
     onunload(): void {
-        this.reminderManager.stopReviewReminders();
-        this.app.workspace.getLeavesOfType(REVIEW_QUEUE_VIEW_TYPE).forEach((leaf) => leaf.detach());
-        this.uiManager.destroy();
-        this.commandManager.onunload();
+        // Persist first: the managers below are created in onLayoutReady and their getters throw
+        // if the plugin is disabled before that, which must not lose the last review-log entries.
         void this.flushReviewLog();
         ReviewLogRecorder.uninstall();
+        this._reminderManager?.stopReviewReminders();
+        this.app.workspace.getLeavesOfType(REVIEW_QUEUE_VIEW_TYPE).forEach((leaf) => leaf.detach());
+        this._uiManager?.destroy();
+        this.commandManager?.onunload();
     }
 
     public addCustomHotkeys() {

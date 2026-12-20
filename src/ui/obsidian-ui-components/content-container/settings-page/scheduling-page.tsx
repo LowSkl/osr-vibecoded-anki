@@ -6,6 +6,7 @@ import { SettingsManager } from "src/data/settings-manager";
 import { t, tHTML } from "src/lang/helpers";
 import SRPlugin from "src/main";
 import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
+import { parseFsrsWeights } from "src/scheduling/algorithms/fsrs/fsrs-helpers";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
 import { ConfirmationModal } from "src/ui/obsidian-ui-components/modals/confirmation-modal";
@@ -267,6 +268,29 @@ export class SchedulingPage extends SettingsPage {
         });
 
         if (this.settingsManager.settings.algorithm === SRAlgorithmType.FSRS) {
+            algorithmGroup.addSetting((setting: Setting) => {
+                setting
+                    .setName("FSRS weights (optional)")
+                    .setDesc(
+                        "Personalised parameters, e.g. from the FSRS optimizer in Anki: 17, 19 or 21 numbers separated by commas or spaces. Empty = default weights. Reload the plugin after changing; only future reviews are affected.",
+                    )
+                    .addTextArea((area) =>
+                        area
+                            .setPlaceholder("0.2172, 1.1771, 3.2602, …")
+                            .setValue(this.settingsManager.settings.fsrsWeights ?? "")
+                            .onChange((value) => {
+                                applySettingsUpdate(async () => {
+                                    if (value.trim() !== "" && parseFsrsWeights(value) === null) {
+                                        new Notice(
+                                            "FSRS weights must be 17, 19 or 21 numbers; ignored until fixed.",
+                                        );
+                                    }
+                                    this.settingsManager.settings.fsrsWeights = value.trim();
+                                    await this.settingsManager.save();
+                                });
+                            }),
+                    );
+            });
             algorithmGroup.addSetting((setting: Setting) => {
                 setting
                     .setName("FSRS desired retention")

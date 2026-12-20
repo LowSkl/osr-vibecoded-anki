@@ -49,6 +49,12 @@ Everything this fork adds, in one place. Defaults are shown in `code`. Settings 
 | Clear unused tags after each sync (`ankiClearUnusedTags`)          | off                             | Asks Anki to drop unused tags.                                                                                       |
 | Sync review history with Anki (`ankiSyncReviews`)                  | off                             | Two-way review exchange. [More](anki-sync.md#review-history)                                                         |
 
+### Scheduling → FSRS
+
+| Setting                      | Default | Effect                                                                                                                                                                                         |
+| ---------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FSRS weights (`fsrsWeights`) | empty   | Personalised FSRS parameters (17, 19 or 21 numbers, e.g. from the FSRS optimizer in Anki). Empty uses the default weights. Reload the plugin after changing; only future reviews are affected. |
+
 ## Commands
 
 Open the command palette (`Ctrl/Cmd+P`) and type the name.
@@ -66,10 +72,10 @@ Open the command palette (`Ctrl/Cmd+P`) and type the name.
 
 ## Files and data
 
-| Where                                                    | What                                                                                               |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `data.json` → `settings`                                 | All settings above.                                                                                |
-| `data.json` → `reviewLog`                                | The review log (last 20 000 entries).                                                              |
-| `data.json` → `gamificationState` / `gamificationEarned` | Freezes, goal notice day, earned badge ids.                                                        |
-| `data.json` → `reviewLogBackfilled`                      | `true` once the one-time calendar backfill ran.                                                    |
-| Plugin folder, Anki review state file                    | Watermark, pending Obsidian reviews, own revlog ids. See [Anki sync](anki-sync.md#review-history). |
+| Where                                                    | What                                                                                                            |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `data.json` → `settings`                                 | All settings above.                                                                                             |
+| `data.json` → `reviewLog`                                | The review log (last 20 000 entries): card, subject, grade, time, card state before the answer, interval after. |
+| `data.json` → `gamificationState` / `gamificationEarned` | Freezes, goal notice day, earned badge ids.                                                                     |
+| `data.json` → `reviewLogBackfilled`                      | `true` once the one-time calendar backfill ran.                                                                 |
+| Plugin folder, Anki review state file                    | Watermark, pending Obsidian reviews, own revlog ids. See [Anki sync](anki-sync.md#review-history).              |

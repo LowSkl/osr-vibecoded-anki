@@ -1,7 +1,7 @@
 import { MessageKey } from "src/lang/messages/en";
 import { msg } from "src/lang/messages/translate";
-import { streakNow } from "src/study/gamification";
-import { localDay, ReviewLogEntry } from "src/study/review-log";
+import { reviewsToday, streakNow } from "src/study/gamification";
+import { ReviewLogEntry } from "src/study/review-log";
 
 export type BadgeMetric = "streak" | "reviews" | "today";
 export const BADGE_METRICS: BadgeMetric[] = ["streak", "reviews", "today"];
@@ -25,10 +25,7 @@ export interface Badge {
     value: (log: ReviewLogEntry[], now: number) => number;
 }
 
-const todayCount = (log: ReviewLogEntry[], now: number) => {
-    const today = localDay(now);
-    return log.filter((e) => localDay(e.at) === today).length;
-};
+const todayCount = reviewsToday;
 const total = (l: ReviewLogEntry[]) => l.length;
 
 const METRIC_FN: Record<BadgeMetric, Badge["value"]> = {

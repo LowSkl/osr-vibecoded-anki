@@ -1,7 +1,8 @@
-import { Platform, TFile } from "obsidian";
+import { Notice, Platform, TFile } from "obsidian";
 
 import { AiService } from "src/ai/ai-service";
 import { AnkiSyncService } from "src/anki/anki-sync-service";
+import { removeCardIdsFromFile } from "src/anki/card-id-cleaner";
 import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
@@ -10,6 +11,7 @@ import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
 import { BlurtModal } from "src/study/blurt-modal";
 import { PoemModal } from "src/study/poem-modal";
+import { ConfirmationModal } from "src/ui/obsidian-ui-components/modals/confirmation-modal";
 import { UIManager, UIState } from "src/ui/ui-manager";
 import EmulatedPlatform from "src/utils/platform-detector";
 
@@ -322,6 +324,28 @@ export class CommandManager {
             name: msg("ANKI_CMD_PREVIEW"),
             callback: async () => {
                 if (this.plugin.isInitialized) await this.ankiSyncService.run(true);
+            },
+        });
+
+        this.plugin.addCommand({
+            id: "srs-anki-delete-card-ids",
+            name: msg("ANKI_CMD_DELETE_IDS"),
+            checkCallback: (checking: boolean) => {
+                const file = this.plugin.app.workspace.getActiveFile();
+                if (!file || file.extension !== "md") return false;
+                if (!checking) {
+                    new ConfirmationModal(
+                        this.plugin.app,
+                        msg("ANKI_CARDIDS_DELETE"),
+                        msg("ANKI_CARDIDS_CONFIRM"),
+                        msg("ANKI_CARDIDS_PROGRESS"),
+                        async () => {
+                            const n = await removeCardIdsFromFile(this.plugin.app, file);
+                            new Notice(msg("ANKI_CARDIDS_DONE", { n }), 6000);
+                        },
+                    ).open();
+                }
+                return true;
             },
         });
 

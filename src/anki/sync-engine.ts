@@ -1,4 +1,9 @@
-import { AnkiConnectClient, chunked } from "src/anki/anki-connect-client";
+import {
+    AnkiConnectClient,
+    AnkiConnectError,
+    AnkiUnreachableError,
+    chunked,
+} from "src/anki/anki-connect-client";
 import { ensureModels, modelNamesFor } from "src/anki/anki-models";
 import {
     AnkiMediaRef,
@@ -141,18 +146,65 @@ export async function runSync(
 
     // ---- creations ----
     for (const chunk of chunked(plan.create, ADD_CHUNK)) {
-        const ids = await client.addNotes(
-            chunk.map((d) => ({
-                deckName: d.deckName,
-                modelName: modelNames[d.kind],
-                fields: withBookkeeping(d),
-                tags: d.tags,
-                options: { allowDuplicate: true },
-            })),
-        );
+        // Anki rejects Basic notes that contain cloze markup ({{c1::…}}) with the unhelpful
+        // "cannot create note for unknown reason"; catch that here and name the card instead.
+        const sendable: AnkiNoteDraft[] = [];
+        for (const d of chunk) {
+            const clozeInBasic =
+                d.kind !== "cloze" && Object.values(d.fields).some((v) => /\{\{c\d+::/i.test(v));
+            if (clozeInBasic) {
+                report.problems.push(noteFailed(d, msg("ANKI_PROBLEM_CLOZE_IN_BASIC")));
+            } else {
+                sendable.push(d);
+            }
+        }
+        if (sendable.length === 0) continue;
+        const toParams = (d: AnkiNoteDraft) => ({
+            deckName: d.deckName,
+            modelName: modelNames[d.kind],
+            fields: withBookkeeping(d),
+            tags: d.tags,
+            options: { allowDuplicate: true },
+        });
+
+        let ids: (number | null)[];
+        const reasons: (string | undefined)[] = [];
+        try {
+            ids = await client.addNotes(sendable.map(toParams));
+        } catch (e) {
+            if (!(e instanceof AnkiConnectError) || e instanceof AnkiUnreachableError) throw e;
+            // One bad note must not sink the whole sync (newer AnkiConnect rejects the batch).
+            // Retry one by one; skip notes a half-done batch already created.
+            ids = [];
+            for (let i = 0; i < sendable.length; i++) {
+                const d = sendable[i];
+                try {
+                    const existing = await client.findNotes(
+                        `"${FIELD_OBSIDIAN_ID}:${escapeSearch(d.obsidianId ?? "")}"`,
+                    );
+                    if (existing.length > 0 && d.obsidianId) {
+                        ids.push(existing[0]);
+                        continue;
+                    }
+                    ids.push(await client.addNote(toParams(d)));
+                } catch (err) {
+                    if (err instanceof AnkiUnreachableError) throw err;
+                    ids.push(null);
+                    reasons[i] = err instanceof Error ? err.message : String(err);
+                }
+            }
+        }
         ids.forEach((id, i) => {
             if (id === null || id === undefined) {
-                report.problems.push(noteFailed(chunk[i], msg("ANKI_PROBLEM_CREATE_REFUSED")));
+                const reason = reasons[i];
+                const text = reason
+                    ? `${msg("ANKI_PROBLEM_CREATE_REFUSED")}: ${reason}${
+                          /unknown reason/i.test(reason)
+                              ? ` ${msg("ANKI_PROBLEM_UNKNOWN_HINT")}`
+                              : ""
+                      }`
+                    : msg("ANKI_PROBLEM_CREATE_REFUSED");
+                report.problems.push(noteFailed(sendable[i], text));
             } else {
                 report.created++;
             }
@@ -206,6 +258,11 @@ export async function fetchRemoteNotes(
         ...n,
         deckName: n.cardIds.length > 0 ? (decks.get(n.cardIds[0]) ?? null) : null,
     }));
+}
+
+/** Escapes characters that are special inside a quoted Anki search term. */
+function escapeSearch(s: string): string {
+    return s.replace(/[\\"*_]/g, (c) => `\\${c}`);
 }
 
 function noteFailed(draft: AnkiNoteDraft, message: string): SyncProblem {

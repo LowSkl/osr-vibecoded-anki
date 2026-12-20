@@ -18,6 +18,24 @@ the [Anki sync](anki-sync.md) are logged with their real time.
 - **Editing a card's front text** gives it a new identity in the log (same rule as its schedule).
 - Nothing in the log changes any card's schedule.
 
+Since this version each entry also records the card's **state before the answer** (new, learning, young,
+mature) and its **interval after it**. Older entries lack these fields and are skipped by the
+true-retention numbers below.
+
+## True retention
+
+On the statistics page, **True retention** shows how often you actually remembered cards that were
+already in the review state, the way Anki defines it: of the answers given to cards that were not new and
+not in learning steps, the share that was **not Again** (Hard counts as remembered). Three rows (young
+cards under 32 days, mature cards, all), each with the last 30 days and all time, e.g. `91% (45/49)`.
+With FSRS your **desired retention** is shown next to it, so you can see whether the scheduler delivers
+what you asked for.
+
+!!! note "📸 SCREENSHOT: true-retention"
+**Save as:** `docs/media/en/true-retention.png`
+**Capture:** Statistics page, the True retention block with young / mature / all rows filled in.
+**Then replace this block with:** `![true-retention](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/true-retention.png)`
+
 ## Accuracy and weak decks
 
 Accuracy per subject is the share of Good/Easy answers, with older reviews **fading out** (half-life 60
@@ -31,6 +49,7 @@ log also counts it toward its deck, so decks with leeches join smart sessions. A
 soon as you answer it better than Again.
 
 ## Mastery profile (radar)
+
 ![mastery-radar](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/mastery-radar.png)
 
 One axis per subject deck. Three measures:
@@ -45,6 +64,7 @@ The sortable table below lists cards, new / young / mature counts, coverage, acc
 per deck.
 
 ## Activity: charts and calendar
+
 - **30-day and 365-day bars**: reviews per day, with your current streak and the total in the summary.
 - **Review calendar** (GitHub style): one square per day, weeks as columns, weekday labels on the left and
   month labels on top. Today has an outline.

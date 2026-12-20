@@ -4,9 +4,10 @@ Badges, a daily goal and streak freezes. Everything lives on **Statistics → Ga
 switched off with one toggle (_Enable gamification_).
 
 ## Daily goal
+
 ![gamification-block](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/gamification-block.png)
 
-A slider sets how many reviews you aim for each day (`0` turns the goal off). The status bar then shows
+A slider sets how many **different cards** you aim to review each day (answering the same card ten times counts once) (`0` turns the goal off). The status bar then shows
 `streak · done/goal today`, and a notice appears once when you reach the goal.
 ![status-bar-streak](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/status-bar-streak.png)
 
@@ -19,10 +20,12 @@ A slider sets how many reviews you aim for each day (`0` turns the goal off). Th
   keeps the streak alive but does not add to the count.
 
 ## Badges
+
 Each badge is a tile with a progress ring. Locked badges are greyed out; earned ones turn gold.
 Built-in badges: 3 / 7 / 30-day streaks, 100 and 1000 reviews, 10 reviews in one day.
 
 ### Custom badges
+
 Add them from the **Custom badges** form (emoji icon, name, rule, target) and remove them with the `×`
 on the tile. You can also edit them by hand in `.obsidian/plugins/<plugin-folder>/data.json`, under
 `settings`:

@@ -1,5 +1,6 @@
 import { Setting, SettingGroup } from "obsidian";
 
+import { removeCardIdsFromVault } from "src/anki/card-id-cleaner";
 import { DataManager } from "src/data/data-manager";
 import { DataStore } from "src/data/data-store/base/data-store";
 import { DEFAULT_SETTINGS } from "src/data/settings";
@@ -499,16 +500,42 @@ export class DataPage extends SettingsPage {
                         }),
                     )
                     .addButton((button) =>
-                        button.setButtonText(msg("ANKI_BTN_CLEAR_TAGS")).onClick(async () => {
-                            await anki.clearUnusedTags();
-                        }),
-                    )
-                    .addButton((button) =>
                         button
                             .setButtonText(msg("ANKI_BTN_SYNC"))
                             .setCta()
                             .onClick(async () => {
                                 await anki.run(false);
+                            }),
+                    );
+            })
+            .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("ANKI_BTN_CLEAR_TAGS"))
+                    .setDesc(msg("ANKI_SET_CLEAR_TAGS_BTN_DESC"))
+                    .addButton((button) =>
+                        button.setButtonText(msg("ANKI_BTN_CLEAR_TAGS")).onClick(async () => {
+                            await anki.clearUnusedTags();
+                        }),
+                    );
+            })
+            .addSetting((setting: Setting) => {
+                setting
+                    .setName(msg("ANKI_BTN_DELETE_ALL_IDS"))
+                    .setDesc(msg("ANKI_SET_DELETE_IDS_DESC"))
+                    .addButton((button) =>
+                        button
+                            .setButtonText(msg("ANKI_BTN_DELETE_ALL_IDS"))
+                            .setWarning()
+                            .onClick(() => {
+                                new ConfirmationModal(
+                                    this.plugin.app,
+                                    msg("ANKI_BTN_DELETE_ALL_IDS"),
+                                    msg("ANKI_CARDIDS_CONFIRM_ALL"),
+                                    msg("ANKI_CARDIDS_PROGRESS"),
+                                    async () => {
+                                        await removeCardIdsFromVault(this.plugin.app);
+                                    },
+                                ).open();
                             }),
                     );
             });

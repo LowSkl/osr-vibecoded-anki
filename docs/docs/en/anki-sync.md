@@ -10,7 +10,9 @@ Card _content_ flows Obsidian → Anki. Optionally (setting _Sync review history
 _review history_ flows both ways, see [Review history](#review-history) below.
 
 ## Setup
+
 ![anki-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/anki-settings.png)
+
 1. In Anki (desktop) install the AnkiConnect add-on (code `2055492159`) and restart Anki.
 2. In the plugin settings open **Data → Anki sync** and press **Test connection**.
 3. Run the command **Preview Anki sync (dry run, changes nothing)**.
@@ -162,3 +164,31 @@ creating a second revlog row, so the plugin works around it instead:
   wrongly treated as older than a review that was in fact just a copy of an earlier grade of yours.
 - The true time always stays in the Obsidian [review log](review-log.md), so your calendar and streak are
   exact. Only Anki's own statistics show the sync time for pushed reviews.
+
+## Deleting card IDs
+
+The sync marks every card with a block id (`^sr-id-xxxx`, see [Setup](#setup)). To remove them quickly:
+
+- **File menu** (right-click a note; needs _Show delete button in the file menu_): **Delete card IDs (Anki
+  sync)**.
+- **Command** for the active note: **Delete card IDs (Anki sync) in the active note**.
+- **Settings → Data → Anki sync → Actions → Delete all card IDs in the vault**.
+
+All three ask for confirmation. Cards keep their text and schedule; but Anki notes created with the old
+ids are no longer recognised, so the next sync reports them as orphans and creates new notes. Use this to
+start the Anki side over, or after copying notes between vaults.
+
+## When a note cannot be created
+
+Two causes are detected before anything is sent, so the card is named in the report instead of failing
+inside Anki:
+
+- **Cloze markup in a normal card** (`{{c1::…}}` in a question/answer card).
+- **A cloze that starts or ends inside a formula.** Anki does not end a cloze at a `}}` that sits inside
+  `$…$`, so `==$x==$` (closing `==` _before_ the `$`) leaves the cloze open. Write `==$x$==` instead.
+
+If Anki refuses to create a note for any other reason, the sync no longer stops: the other notes are still created, and the
+report lists the failing card as `path:line` with the reason. Anki often says only _cannot create note for
+unknown reason_; it usually means the card text clashes with its note type, most commonly **Anki cloze
+markup (`{{c1::…}}`) inside a normal question/answer card** (the plugin names this case explicitly), or a
+cloze with no deletion.

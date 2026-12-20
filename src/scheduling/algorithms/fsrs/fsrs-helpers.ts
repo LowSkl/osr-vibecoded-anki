@@ -16,11 +16,23 @@ const LEGACY_MAX_EASE = 370;
  * @param {SRSettings} settings - The settings object.
  * @returns {Partial<FSRSParameters>} - The FSRS parameters object.
  */
+/** Parses user-pasted FSRS weights; null when empty or not 17/19/21 finite numbers. */
+export function parseFsrsWeights(raw: string | undefined): number[] | null {
+    const nums = (raw ?? "")
+        .split(/[\s,;[\]]+/)
+        .filter((x) => x !== "")
+        .map(Number);
+    if (nums.length === 0 || nums.some((n) => !Number.isFinite(n))) return null;
+    return [17, 19, 21].includes(nums.length) ? nums : null;
+}
+
 export function buildFsrsParameters(settings: SRSettings): Partial<FSRSParameters> {
+    const w = parseFsrsWeights(settings.fsrsWeights);
     return {
         ["request_retention"]: settings.fsrsDesiredRetention,
         ["maximum_interval"]: settings.maximumInterval,
         ["enable_short_term"]: true,
+        ...(w ? { w } : {}),
     };
 }
 

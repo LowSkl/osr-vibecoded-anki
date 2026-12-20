@@ -300,7 +300,13 @@ export class FlashcardReviewSequencer implements IFlashcardReviewSequencer {
 
             // Queue the grade for the next Anki sync (no-op unless review syncing is enabled)
             recordReviewForAnki(this.currentQuestion, this.currentCard, response);
-            recordReviewForLog(this.currentQuestion, this.currentCard, response, this.currentDeck);
+            recordReviewForLog(
+                this.currentQuestion,
+                this.currentCard,
+                response,
+                this.currentDeck,
+                oldSchedule,
+            );
 
             if (oldSchedule) {
                 const now: number = globalDateProvider.now.valueOf();

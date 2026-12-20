@@ -82,6 +82,8 @@ export interface SRSettings {
     maximumInterval: number;
     maxLinkFactor: number;
     fsrsDesiredRetention: number;
+    /** Optional personalised FSRS weights (17, 19 or 21 numbers, comma/space separated). */
+    fsrsWeights: string;
     startOfDay: string;
 
     // storage
@@ -205,6 +207,7 @@ export const DEFAULT_SETTINGS: SRSettings = {
     maximumInterval: 36525,
     maxLinkFactor: 1.0,
     fsrsDesiredRetention: 0.9,
+    fsrsWeights: "",
     startOfDay: "00:00:00",
 
     // storage

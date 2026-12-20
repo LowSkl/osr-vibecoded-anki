@@ -35,11 +35,15 @@ export function streakNow(log: ReviewLogEntry[], now: number): number {
     return currentStreak(log, now, new Set(GameStateHolder.state.frozenDays));
 }
 
+/**
+ * Distinct cards reviewed today. Counting raw answers would let twenty "Again" on one card
+ * satisfy a daily goal; distinct cards measure what actually moved through memory.
+ */
 export function reviewsToday(log: ReviewLogEntry[], now: number): number {
     const today = localDay(now);
-    let n = 0;
-    for (const e of log) if (localDay(e.at) === today) n++;
-    return n;
+    const cards = new Set<string>();
+    for (const e of log) if (localDay(e.at) === today) cards.add(e.key);
+    return cards.size;
 }
 
 export interface FreezeUpdate {

@@ -20,6 +20,10 @@ export const EN_MESSAGES = {
 
     // ---- Anki: problems listed in the sync report ----
     ANKI_PROBLEM_MEDIA_MISSING: 'Image "${target}" referenced in ${path} was not found',
+    ANKI_PROBLEM_CLOZE_IN_BASIC:
+        "This is a normal question/answer card but its text contains Anki cloze markup ({{c1::…}}), which Anki rejects. Remove the markup or turn the card into a cloze card.",
+    ANKI_PROBLEM_UNKNOWN_HINT:
+        "(Anki gives no reason; usually the card text clashes with its note type, e.g. cloze markup in a normal card, or a cloze with no deletion.)",
     ANKI_PROBLEM_CREATE_REFUSED: "Anki refused to create the note",
     ANKI_PROBLEM_DUPLICATE_REMOTE:
         'Anki has more than one note with ObsidianID "${id}" (note ${noteId} ignored)',
@@ -33,6 +37,8 @@ export const EN_MESSAGES = {
     ANKI_PROBLEM_REVIEW_REFUSED: "Anki did not accept a review for ${id}",
     ANKI_PROBLEM_ID_NOT_ASSIGNABLE:
         "${where}: card ends with a code block, so no block id can be added. Add a line of text after the code block or give the card a ^block-id manually.",
+    ANKI_CLOZE_MATH_OVERLAP:
+        "The cloze starts or ends inside a $formula$, so Anki cannot read it. Put the closing == after the closing $ (==$x$==, not ==$x==$).",
     ANKI_CLOZE_NONE: "no cloze deletion found",
     ANKI_CLOZE_OVERLAP: "generalised overlapping clozes (a/h/s) have no Anki equivalent",
     ANKI_CLOZE_MIXED: "numbered and un-numbered clozes are mixed in one card",
@@ -128,6 +134,19 @@ export const EN_MESSAGES = {
     ANKI_MEMBERSHIP_TAGS: "extra deck tags in Anki: ${tags}",
     ANKI_MEMBERSHIP_OPEN_NOTE: "Open note",
     ANKI_MEMBERSHIP_OPEN_ANKI: "Show in Anki",
+    ANKI_CMD_DELETE_IDS: "Delete card IDs (Anki sync) in the active note",
+    ANKI_CARDIDS_DELETE: "Delete card IDs (Anki sync)",
+    ANKI_CARDIDS_CONFIRM:
+        "Removes the ^sr-id-… markers from the cards of this note. Cards keep their text and schedule, but on the next Anki sync the existing Anki notes of these cards are no longer recognised: they are reported as orphans and new notes are created. Continue?",
+    ANKI_CARDIDS_CONFIRM_ALL:
+        "Removes the ^sr-id-… markers from EVERY note in the vault. Cards keep their text and schedule, but on the next Anki sync all existing Anki notes are reported as orphans and new notes are created. Continue?",
+    ANKI_CARDIDS_PROGRESS: "Removing card IDs...",
+    ANKI_CARDIDS_DONE: "Removed ${n} card ID(s).",
+    ANKI_BTN_DELETE_ALL_IDS: "Delete all card IDs in the vault",
+    ANKI_SET_CLEAR_TAGS_BTN_DESC:
+        "Ask Anki to drop tags from its tag list that no note uses any more.",
+    ANKI_SET_DELETE_IDS_DESC:
+        "Removes the ^sr-id-… markers from every card in the vault. Existing Anki notes become orphans on the next sync.",
     ANKI_BTN_CLEAR_TAGS: "Clear unused tags",
     ANKI_CMD_CLEAR_TAGS: "Clear unused tags in Anki",
     ANKI_TAGS_CLEARED: "Anki: removed ${n} unused tag(s) from the tag list.",
@@ -341,6 +360,16 @@ export const EN_MESSAGES = {
     STUDY_POEM_CUE: "Show only the previous line",
     STUDY_POEM_HINT_2: "Hint: first letters",
     STUDY_POEM_MISSING: "Missing: ${words}",
+    STATS_RETENTION_TITLE: "True retention",
+    STATS_RETENTION_NONE:
+        "No data yet. True retention counts answers given to cards that were already in the review state, recorded from now on.",
+    STATS_RETENTION_YOUNG: "Young cards (interval under 32 days)",
+    STATS_RETENTION_MATURE: "Mature cards (32 days and more)",
+    STATS_RETENTION_ALL: "All review cards",
+    STATS_RETENTION_ROW: "${pct}% (${ok}/${n})",
+    STATS_RETENTION_DESC:
+        "Each row: last 30 days · all time. Share of answers that were not Again, for cards already in the review state (not new, not in learning steps).",
+    STATS_RETENTION_TARGET: "Your FSRS target is ${pct}%.",
     STATS_HEATMAP_STATS:
         "Active days: ${days} · longest streak: ${longest} · best day: ${best} (${n})",
     STATS_HEATMAP_DAY: "${date}: ${count} review(s), ${acc}% correct",

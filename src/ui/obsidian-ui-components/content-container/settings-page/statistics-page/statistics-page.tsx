@@ -33,6 +33,7 @@ import { SettingsManager } from "src/data/settings-manager";
 import { t } from "src/lang/helpers";
 import { msg } from "src/lang/messages/translate";
 import SRPlugin from "src/main";
+import { SRAlgorithmType } from "src/scheduling/algorithms/base/isr-algorithm";
 import { RepItemState } from "src/scheduling/algorithms/base/repetition-item";
 import { SRAlgorithm } from "src/scheduling/algorithms/base/sr-algorithm";
 import { textInterval } from "src/scheduling/algorithms/osr/note-scheduling";
@@ -45,7 +46,7 @@ import {
 } from "src/study/badges";
 import { GameStateHolder, MAX_FREEZES, reviewsToday, streakNow } from "src/study/gamification";
 import { buildYearHeatmap, dayKey, summarizeHeatmap } from "src/study/heatmap";
-import { accuracyByDeck, ReviewLogEntry } from "src/study/review-log";
+import { accuracyByDeck, retentionStats, ReviewLogEntry } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import { SettingsPage } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page";
 import { SettingsPageType } from "src/ui/obsidian-ui-components/content-container/settings-page/settings-page-manager";
@@ -147,6 +148,50 @@ export class StatisticsPage extends SettingsPage {
         this.noteStatsGrid = null;
 
         this.containerEl.empty();
+    }
+
+    private renderRetention(reviewLog: ReviewLogEntry[]): void {
+        const now = Date.now();
+        const settings = this.settingsManager.settings;
+        const group = new SettingGroup(this.containerEl).setHeading(msg("STATS_RETENTION_TITLE"));
+        const month = retentionStats(reviewLog, now, 30);
+        const all = retentionStats(reviewLog, now, 0);
+        if (all.all.total === 0) {
+            group.addSetting((setting: Setting) => {
+                setting.setDesc(msg("STATS_RETENTION_NONE"));
+            });
+            return;
+        }
+        const fmt = (r: { passed: number; total: number }): string =>
+            r.total === 0
+                ? "—"
+                : msg("STATS_RETENTION_ROW", {
+                      pct: Math.round((r.passed / r.total) * 100),
+                      ok: r.passed,
+                      n: r.total,
+                  });
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_RETENTION_YOUNG"))
+                .setDesc(`${fmt(month.young)}  ·  ${fmt(all.young)}`);
+        });
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_RETENTION_MATURE"))
+                .setDesc(`${fmt(month.mature)}  ·  ${fmt(all.mature)}`);
+        });
+        group.addSetting((setting: Setting) => {
+            setting
+                .setName(msg("STATS_RETENTION_ALL"))
+                .setDesc(`${fmt(month.all)}  ·  ${fmt(all.all)}`);
+        });
+        const note =
+            settings.algorithm === SRAlgorithmType.FSRS
+                ? `${msg("STATS_RETENTION_DESC")} ${msg("STATS_RETENTION_TARGET", {
+                      pct: Math.round(settings.fsrsDesiredRetention * 100),
+                  })}`
+                : msg("STATS_RETENTION_DESC");
+        this.containerEl.createDiv({ cls: "setting-item-description", text: note });
     }
 
     private renderGamification(reviewLog: ReviewLogEntry[]): void {
@@ -735,6 +780,7 @@ export class StatisticsPage extends SettingsPage {
         drawCalendar(periodEl?.value ?? "month");
         periodEl?.addEventListener("change", () => drawCalendar(periodEl.value));
 
+        this.renderRetention(reviewLog);
         this.renderGamification(reviewLog);
 
         const noteEases = mapRecord(

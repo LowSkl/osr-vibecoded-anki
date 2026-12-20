@@ -17,6 +17,10 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
 
     // ---- Anki: проблемы в отчёте ----
     ANKI_PROBLEM_MEDIA_MISSING: "Изображение «${target}» из ${path} не найдено",
+    ANKI_PROBLEM_CLOZE_IN_BASIC:
+        "Это обычная карточка вопрос/ответ, но в её тексте есть разметка cloze Anki ({{c1::…}}), которую Anki отвергает. Уберите разметку или сделайте карточку cloze.",
+    ANKI_PROBLEM_UNKNOWN_HINT:
+        "(Anki не называет причину; обычно текст карточки конфликтует с типом заметки: например, разметка cloze в обычной карточке или cloze без пропусков.)",
     ANKI_PROBLEM_CREATE_REFUSED: "Anki отказался создать заметку",
     ANKI_PROBLEM_DUPLICATE_REMOTE:
         "В Anki несколько заметок с ObsidianID «${id}» (заметка ${noteId} пропущена)",
@@ -30,6 +34,8 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     ANKI_PROBLEM_REVIEW_REFUSED: "Anki не принял повторение для ${id}",
     ANKI_PROBLEM_ID_NOT_ASSIGNABLE:
         "${where}: карточка заканчивается блоком кода, поэтому добавить блок-ID нельзя. Добавьте строку текста после блока кода или задайте карточке ^блок-ID вручную.",
+    ANKI_CLOZE_MATH_OVERLAP:
+        "Cloze начинается или заканчивается внутри $формулы$, поэтому Anki не сможет его прочитать. Закрывающие == должны стоять после закрывающего $ (==$x$==, а не ==$x==$).",
     ANKI_CLOZE_NONE: "не найдено ни одного пропуска (cloze)",
     ANKI_CLOZE_OVERLAP: "обобщённые перекрывающиеся пропуски (a/h/s) не имеют аналога в Anki",
     ANKI_CLOZE_MIXED: "в одной карточке смешаны пропуски с номерами и без",
@@ -125,6 +131,19 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     ANKI_MEMBERSHIP_TAGS: "лишние теги колод в Anki: ${tags}",
     ANKI_MEMBERSHIP_OPEN_NOTE: "Открыть заметку",
     ANKI_MEMBERSHIP_OPEN_ANKI: "Показать в Anki",
+    ANKI_CMD_DELETE_IDS: "Удалить ID карточек (синхронизация с Anki) в активной заметке",
+    ANKI_CARDIDS_DELETE: "Удалить ID карточек (синхронизация с Anki)",
+    ANKI_CARDIDS_CONFIRM:
+        "Убирает метки ^sr-id-… у карточек этой заметки. Текст и расписание карточек сохраняются, но при следующей синхронизации с Anki существующие заметки этих карточек перестанут узнаваться: они попадут в сироты, а вместо них создадутся новые. Продолжить?",
+    ANKI_CARDIDS_CONFIRM_ALL:
+        "Убирает метки ^sr-id-… из ВСЕХ заметок хранилища. Текст и расписание карточек сохраняются, но при следующей синхронизации с Anki все существующие заметки попадут в сироты, а вместо них создадутся новые. Продолжить?",
+    ANKI_CARDIDS_PROGRESS: "Удаление ID карточек...",
+    ANKI_CARDIDS_DONE: "Удалено ID карточек: ${n}.",
+    ANKI_BTN_DELETE_ALL_IDS: "Удалить все ID карточек в хранилище",
+    ANKI_SET_CLEAR_TAGS_BTN_DESC:
+        "Просит Anki убрать из списка тегов те, которые не использует ни одна заметка.",
+    ANKI_SET_DELETE_IDS_DESC:
+        "Убирает метки ^sr-id-… у всех карточек в хранилище. Существующие заметки Anki станут сиротами при следующей синхронизации.",
     ANKI_BTN_CLEAR_TAGS: "Очистить неиспользуемые теги",
     ANKI_CMD_CLEAR_TAGS: "Очистить неиспользуемые теги в Anki",
     ANKI_TAGS_CLEARED: "Anki: из списка тегов удалено неиспользуемых: ${n}.",
@@ -337,6 +356,16 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     STUDY_POEM_CUE: "Показывать только предыдущую строку",
     STUDY_POEM_HINT_2: "Подсказка: первые буквы",
     STUDY_POEM_MISSING: "Пропущено: ${words}",
+    STATS_RETENTION_TITLE: "Истинное удержание",
+    STATS_RETENTION_NONE:
+        "Данных пока нет. Истинное удержание считает ответы по карточкам, которые уже были в режиме повторения, и записывается с этого момента.",
+    STATS_RETENTION_YOUNG: "Молодые карточки (интервал меньше 32 дней)",
+    STATS_RETENTION_MATURE: "Зрелые карточки (32 дня и больше)",
+    STATS_RETENTION_ALL: "Все карточки на повторении",
+    STATS_RETENTION_ROW: "${pct}% (${ok}/${n})",
+    STATS_RETENTION_DESC:
+        "В каждой строке: последние 30 дней · всё время. Доля ответов, которые не были «Снова», по карточкам уже в режиме повторения (не новым и не на шагах обучения).",
+    STATS_RETENTION_TARGET: "Ваша цель FSRS: ${pct}%.",
     STATS_HEATMAP_STATS:
         "Активных дней: ${days} · самый длинный стрик: ${longest} · лучший день: ${best} (${n})",
     STATS_HEATMAP_DAY: "${date}: повторений ${count}, верно ${acc}%",

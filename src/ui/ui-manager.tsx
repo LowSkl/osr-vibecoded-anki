@@ -1,6 +1,7 @@
 import "src/ui/styles.css";
 import { Menu, MenuItem, Notice, Platform, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
+import { removeCardIdsFromFile } from "src/anki/card-id-cleaner";
 import { DataStore } from "src/data/data-store/base/data-store";
 import { Card } from "src/data/data-structures/card/card";
 import { Deck, DeckTreeFilter } from "src/data/data-structures/deck/deck";
@@ -688,6 +689,24 @@ export class UIManager {
                                     settings.deleteTagsOnSchedulingDataDeletion,
                                     settings.tagsToReview,
                                 );
+                            },
+                        ).open();
+                    });
+            });
+
+            menu.addItem((item) => {
+                item.setTitle(msg("ANKI_CARDIDS_DELETE"))
+                    .setIcon("trash")
+                    .setWarning(true)
+                    .onClick(() => {
+                        new ConfirmationModal(
+                            this.plugin.app,
+                            msg("ANKI_CARDIDS_DELETE"),
+                            msg("ANKI_CARDIDS_CONFIRM"),
+                            msg("ANKI_CARDIDS_PROGRESS"),
+                            async () => {
+                                const n = await removeCardIdsFromFile(this.plugin.app, file);
+                                new Notice(msg("ANKI_CARDIDS_DONE", { n }), 6000);
                             },
                         ).open();
                     });

@@ -1,6 +1,7 @@
 import { Card } from "src/data/data-structures/card/card";
 import { Question } from "src/data/data-structures/card/questions/question";
 import { Deck } from "src/data/data-structures/deck/deck";
+import { MATURE_INTERVAL_DAYS } from "src/data/data-structures/deck/mastery-profile";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { appendEntry, cardKeyOf, LogGrade, parseLog, ReviewLogEntry } from "src/study/review-log";
 
@@ -85,15 +86,26 @@ export function recordReviewForLog(
     card: Card,
     response: ReviewResponse,
     deck: Deck | null,
+    /** the card's schedule before this answer (null/undefined = new card) */
+    oldSchedule?: { interval: number } | null,
 ): void {
     const grade = gradeOf(response);
     if (grade === null) return;
     try {
+        const st: ReviewLogEntry["st"] = !oldSchedule
+            ? "n"
+            : oldSchedule.interval < 1
+              ? "l"
+              : oldSchedule.interval < MATURE_INTERVAL_DAYS
+                ? "y"
+                : "m";
         ReviewLogRecorder.record({
             key: cardKeyOf(question.note.filePath, card.cardIdx, card.front),
             deck: topLevelDeck(deck),
             grade,
             at: Date.now(),
+            st,
+            iv: card.scheduleInfo ? Math.round(card.scheduleInfo.interval * 10) / 10 : undefined,
         });
     } catch (e) {
         console.error("SR: could not record review log", e);

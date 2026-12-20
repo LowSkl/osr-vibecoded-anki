@@ -65,6 +65,13 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
         // is the same number minus one. The converter marks missing explicit numbers as null.
         cardOrds = result.cardOrds;
         fields["Text"] = convert(result.text);
+        if (!clozeIsWellFormed(fields["Text"])) {
+            return {
+                ok: false,
+                reason: "unsupported-cloze",
+                detail: msg("ANKI_CLOZE_MATH_OVERLAP"),
+            };
+        }
         fields[CLOZE_EXTRA_FIELD] = "";
     } else {
         const front = (input.front ?? "").trim();
@@ -101,6 +108,34 @@ export function buildDraft(input: QuestionInput, options: DraftOptions): DraftRe
             lineNo: input.lineNo,
         },
     };
+}
+
+/**
+ * Anki does not end a cloze at a `}}` that sits inside a MathJax span (`\\( … \\)`), so a cloze
+ * boundary that lands inside a formula (typically `==$x==$` instead of `==$x$==`) leaves the cloze
+ * open and Anki refuses the note with "unknown reason". Detect that before sending.
+ */
+export function clozeIsWellFormed(html: string): boolean {
+    let open = 0;
+    let inMath = false;
+    for (let i = 0; i < html.length;) {
+        if (html.startsWith("\\(", i) || html.startsWith("\\[", i)) {
+            inMath = true;
+            i += 2;
+        } else if (html.startsWith("\\)", i) || html.startsWith("\\]", i)) {
+            inMath = false;
+            i += 2;
+        } else if (!inMath && /^\{\{c\d+::/.test(html.slice(i, i + 12))) {
+            open++;
+            i += html.slice(i).indexOf("::") + 2;
+        } else if (!inMath && open > 0 && html.startsWith("}}", i)) {
+            open--;
+            i += 2;
+        } else {
+            i++;
+        }
+    }
+    return open === 0 && !inMath;
 }
 
 function describeClozeFailure(reason: string): string {

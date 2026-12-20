@@ -12,6 +12,7 @@ AI verdict on your answer is only a hint (it never rates the card for you), and 
 is labelled as AI output. The note always remains the source of truth.
 
 ## Setup
+
 ![ai-settings](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-settings.png)
 
 1. Pick the **AI provider** in _Settings → Data → Local AI_.
@@ -34,6 +35,7 @@ retried automatically with a growing delay before you see an error.
 ## Generate flashcards from a note
 
 Command: **Generate flashcards from the active note with local AI**.
+
 1. **Setup step.** Choose the card type (**mixed**, **basic** or **cloze**) and optionally add your own
    instructions ("focus on dates", "answer in English"). **Generate here** keeps the window open;
    **Generate in background** closes it and shows progress in the status bar, with a way to cancel.
@@ -41,7 +43,7 @@ Command: **Generate flashcards from the active note with local AI**.
    asked for atomic cards: one fact per card, questions that make sense without the note, short answers,
    in the language of the note. Cloze cards are suggested for definitions.
 3. **Review step.** Each suggestion appears in an editable box in **your own card syntax**:
-![ai-cards-review](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-cards-review.png)
+   ![ai-cards-review](https://raw.githubusercontent.com/LowSkl/osr-vibecoded-anki/main/docs/media/en/ai-cards-review.png)
 
 - untick the cards you do not want, edit the ones you like;
 - too-long cards and clozes that hide too much carry a warning;

@@ -16,6 +16,10 @@ export interface ReviewLogEntry {
     at: number;
     /** backfilled from schedules: counts for heatmap/streak, not for accuracy/leech */
     bf?: boolean;
+    /** card state before the answer: new / learning (<1 day) / young / mature (>= 32 days) */
+    st?: "n" | "l" | "y" | "m";
+    /** interval in days after the answer */
+    iv?: number;
 }
 
 export const MAX_LOG_ENTRIES = 20000;
@@ -151,5 +155,40 @@ export function leechDecks(log: ReviewLogEntry[]): Set<string> {
     const leech = leechKeys(log);
     const out = new Set<string>();
     for (const e of log) if (!e.bf && leech.has(e.key) && e.deck !== "") out.add(e.deck);
+    return out;
+}
+
+export interface RetentionRow {
+    passed: number;
+    total: number;
+}
+
+export interface RetentionStats {
+    young: RetentionRow;
+    mature: RetentionRow;
+    all: RetentionRow;
+}
+
+/**
+ * "True retention" as Anki defines it: of the answers given to cards that were already in the
+ * review state (not new, not in learning steps), the share that was not "Again". Only entries that
+ * carry a card state count, i.e. real reviews recorded after the state field was introduced.
+ * `days` limits the window (0 = all time).
+ */
+export function retentionStats(log: ReviewLogEntry[], now: number, days = 0): RetentionStats {
+    const from = days > 0 ? now - days * 86_400_000 : 0;
+    const out: RetentionStats = {
+        young: { passed: 0, total: 0 },
+        mature: { passed: 0, total: 0 },
+        all: { passed: 0, total: 0 },
+    };
+    for (const e of log) {
+        if (e.bf || e.at < from || (e.st !== "y" && e.st !== "m")) continue;
+        const rows = [e.st === "y" ? out.young : out.mature, out.all];
+        for (const r of rows) {
+            r.total++;
+            if (e.grade > 1) r.passed++;
+        }
+    }
     return out;
 }
