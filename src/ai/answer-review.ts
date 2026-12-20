@@ -46,10 +46,13 @@ export function buildAnswerReviewPrompt(
         '- "hard": some essential points are present, but important ones are missing or the answer is vague.',
         '- "again": the answer is wrong, contradicts the reference, or misses its core.',
         "- A wrong number, name or date is a contradiction, not a wording difference.",
+        "- Answers may contain LaTeX formulas. Judge them by mathematical equivalence: ignore $ signs, spacing, braces around single symbols and notation variants (\\dfrac/\\frac, \\cdot/*, a/b). A different symbol, index, exponent, sign or factor is a contradiction.",
+        '- If the answers are numbered lists (1), 2), ...), they fill blanks of one sentence: judge each blank. "good" only if all are right, "hard" if some are right, "again" if most are wrong. Mention the numbers of wrong blanks in "wrong".',
         "- Do not require the reference's exact wording; do require its facts. Do not add outside knowledge.",
         '- "missing": essential points not covered (short phrases, most important first, at most 6).',
         '- "wrong": short quotes of statements that contradict the reference (empty if none).',
         '- "summary": one or two sentences of feedback. Write in the language of the reference answer.',
+        "Write any formula in your feedback as LaTeX inside $...$, and double every backslash inside JSON strings (\\\\Delta, \\\\frac).",
         "Respond with JSON only.",
     ].join("\n");
     const user = `QUESTION:\n"""\n${question}\n"""\n\nREFERENCE ANSWER:\n"""\n${expected}\n"""\n\nSTUDENT'S ANSWER:\n"""\n${typed}\n"""`;

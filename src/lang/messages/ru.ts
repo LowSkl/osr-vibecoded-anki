@@ -349,6 +349,9 @@ export const RU_MESSAGES: Record<MessageKey, string> = {
     AI_ANSWER_EXPLAIN_TITLE: "Почему:",
     STATS_MASTERY_ACCURACY: "Точность, %",
     STATS_MASTERY_TABLE_ACCURACY: "Точность",
+    STUDY_CLOZE_RESULT: "Пропусков верно: ${ok}/${n}",
+    STUDY_TYPEIN_FORMULA_NOTE:
+        "Ответ это формула, поэтому он не сравнивается по словам. Проверь смысл с помощью ИИ или сверься с ответом ниже.",
     STUDY_CMD_LEECH: "Повторить leech-карточки (те, что вечно не даются)",
     STUDY_SESSION_NONE: "Сейчас нет подходящих карточек к повторению.",
     STUDY_SUMMARY_MISTAKES: "Карточки с ошибками",

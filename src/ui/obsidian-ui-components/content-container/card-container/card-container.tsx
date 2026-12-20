@@ -11,7 +11,16 @@ import type SRPlugin from "src/main";
 import { RepItemScheduleInfo } from "src/scheduling/algorithms/base/rep-item-schedule-info";
 import { ReviewResponse } from "src/scheduling/algorithms/base/repetition-item";
 import { FlashcardReviewMode } from "src/scheduling/flashcard-review-sequencer";
-import { AnswerComparison, compareAnswers } from "src/study/answer-comparison";
+import { AnswerComparison, compareAnswers, SuggestedGrade } from "src/study/answer-comparison";
+import {
+    buildClozeAiPayload,
+    ClozeVerdict,
+    extractClozeAnswers,
+    formulaAnswerMatches,
+    judgeClozeAnswer,
+    looksLikeFormula,
+    suggestFromVerdicts,
+} from "src/study/cloze-answers";
 import { cardKeyOf, leechKeys } from "src/study/review-log";
 import { ReviewLogRecorder } from "src/study/review-log-recorder";
 import ContextSectionComponent from "src/ui/obsidian-ui-components/content-container/card-container/context-section/context-section";
@@ -22,9 +31,9 @@ import {
     SessionData,
 } from "src/ui/obsidian-ui-components/content-container/content-manager";
 import { ConfirmationModal } from "src/ui/obsidian-ui-components/modals/confirmation-modal";
-import { escapeHtml } from "src/utils/escape-html";
 import EmulatedPlatform from "src/utils/platform-detector";
 import { RenderMarkdownWrapper } from "src/utils/renderers";
+import { TextDirection } from "src/utils/strings";
 
 // TODO: Refactor cloze rendering into the renderers file
 export class CardContainer {
@@ -48,6 +57,7 @@ export class CardContainer {
     private typeInEl: HTMLTextAreaElement | null = null;
     // guards against an AI answer check finishing after the user moved to another card
     private typeInAiToken = 0;
+    private aiNotePath = "";
 
     private clozeInputs: NodeListOf<HTMLInputElement> | null = null;
     private clozeAnswers: NodeListOf<Element> | null = null;
@@ -375,41 +385,72 @@ export class CardContainer {
             });
         });
     }
-    private _evaluateClozeAnswers(): void {
+    /**
+     * Judges the typed cloze blanks against the answers as written in the note (formulas included),
+     * colours them and returns the verdicts plus the texts the AI check needs.
+     */
+    private _evaluateClozeAnswers(back: string): {
+        verdicts: ClozeVerdict[];
+        answers: string[];
+        typed: string[];
+    } | null {
         this.clozeAnswers = activeDocument.querySelectorAll(".cloze-answer");
+        if (
+            this.clozeInputs === null ||
+            this.clozeInputs.length === 0 ||
+            this.clozeAnswers.length !== this.clozeInputs.length
+        ) {
+            return null;
+        }
+        const sources = extractClozeAnswers(back);
+        const verdicts: ClozeVerdict[] = [];
+        const answers: string[] = [];
+        const typed: string[] = [];
+        for (let i = 0; i < this.clozeAnswers.length; i++) {
+            const clozeAnswer = this.clozeAnswers[i] as HTMLElement;
+            const inputText = this.clozeInputs[i].value.trim();
+            // the rendered answer may be MathML text; the note's own text is what you type
+            const source =
+                sources.length === this.clozeAnswers.length
+                    ? sources[i]
+                    : clozeAnswer.innerText.trim();
+            const verdict = judgeClozeAnswer(source, inputText);
+            verdicts.push(verdict);
+            answers.push(source);
+            typed.push(inputText);
 
-        if (this.clozeInputs !== null && this.clozeAnswers.length === this.clozeInputs.length) {
-            for (let i = 0; i < this.clozeAnswers.length; i++) {
-                const clozeInput = this.clozeInputs[i];
-                const clozeAnswer = this.clozeAnswers[i] as HTMLElement;
-
-                const inputText = clozeInput.value.trim();
-                const answerText = clozeAnswer.innerText.trim();
-
-                clozeAnswer.empty();
-
-                const answerElement = clozeAnswer.createSpan({
-                    text: escapeHtml(inputText),
-                    cls: "cloze-answer",
+            // keep the rendered answer (formulas stay readable); a miss shows what was typed first
+            clozeAnswer.setCssProps({ color: "green" });
+            if (verdict !== "exact" && inputText !== "") {
+                const wrong = activeDocument.createElement("span");
+                wrong.setText(`${inputText} `);
+                wrong.setCssProps({
+                    color: verdict === "close" ? "orange" : "red",
+                    "text-decoration": "line-through",
                 });
-
-                answerElement.setCssProps({
-                    color: inputText === answerText ? "green" : "red",
-                    "text-Decoration": inputText === answerText ? "none" : "line-through",
-                });
-
-                if (inputText !== answerText) {
-                    const span = clozeAnswer.createSpan({
-                        text: escapeHtml(answerText),
-                        cls: "cloze-answer-wrong",
-                    });
-                    span.setCssProps({
-                        color: "green",
-                        "text-decoration": "none",
-                    });
-                }
+                clozeAnswer.parentElement?.insertBefore(wrong, clozeAnswer);
             }
         }
+        return { verdicts, answers, typed };
+    }
+
+    private drawClozeResult(verdicts: ClozeVerdict[]): void {
+        const box = this.content.createDiv({ cls: "sr-typein-result" });
+        const ok = verdicts.filter((v) => v === "exact").length;
+        const grade = suggestFromVerdicts(verdicts);
+        box.createDiv({
+            cls: ["sr-typein-verdict", `sr-typein-${grade ?? "none"}`],
+            text: msg("STUDY_CLOZE_RESULT", { ok, n: verdicts.length }),
+        });
+    }
+
+    /** Typed answer to a formula card: no word diff (it would list LaTeX tokens), just a note. */
+    private drawTypeInFormulaNote(typed: string): void {
+        const box = this.content.createDiv({ cls: "sr-typein-result" });
+        const line = box.createDiv({ cls: "sr-typein-line" });
+        line.createSpan({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_YOURS") });
+        line.createSpan({ text: typed });
+        box.createDiv({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_FORMULA_NOTE") });
     }
 
     public async drawBack(
@@ -427,10 +468,27 @@ export class CardContainer {
         // Study mode "type your answer": read what was typed before the front is redrawn
         const typedAnswer: string | null = this.typeInEl ? this.typeInEl.value : null;
         this.typeInEl = null;
-        const comparison: AnswerComparison | null =
-            typedAnswer !== null
-                ? compareAnswers(sessionData.cardData.currentCard.back, typedAnswer)
+        const back = sessionData.cardData.currentCard.back;
+        const typedSomething = typedAnswer !== null && typedAnswer.trim() !== "";
+        const formulaAnswer =
+            typedSomething &&
+            sessionData.currentQuestion.questionType !== CardType.Cloze &&
+            looksLikeFormula(back);
+        const formulaExact =
+            formulaAnswer && typedAnswer !== null && formulaAnswerMatches(back, typedAnswer);
+        let comparison: AnswerComparison | null =
+            typedAnswer !== null ? compareAnswers(back, typedAnswer) : null;
+        if (formulaAnswer && typedAnswer !== null) {
+            comparison = formulaExact
+                ? {
+                      exact: true,
+                      similarity: 1,
+                      typedSegments: [{ kind: "same", text: typedAnswer.trim() }],
+                      missingWords: [],
+                      suggestion: "good",
+                  }
                 : null;
+        }
 
         // Show answer text
         if (sessionData.currentQuestion.questionType !== CardType.Cloze) {
@@ -439,6 +497,8 @@ export class CardContainer {
             this.content.appendChild(hr);
             if (comparison !== null && typedAnswer !== null) {
                 this.drawTypeInResult(comparison, typedAnswer.trim() === "");
+            } else if (formulaAnswer && typedAnswer !== null) {
+                this.drawTypeInFormulaNote(typedAnswer.trim());
             }
             if (typedAnswer !== null && typedAnswer.trim() !== "" && settings.typeInAnswer) {
                 this.drawTypeInAiBox(sessionData, typedAnswer, reviewMode, settings);
@@ -460,8 +520,26 @@ export class CardContainer {
             // sessionData.cardData.currentCardState,
         );
 
-        // Evaluate cloze answers
-        this._evaluateClozeAnswers();
+        // Evaluate cloze answers (typed into the blanks)
+        let clozeSuggestion: SuggestedGrade | null = null;
+        if (sessionData.currentQuestion.questionType === CardType.Cloze) {
+            const cloze = this._evaluateClozeAnswers(back);
+            if (cloze !== null && cloze.typed.some((t) => t !== "")) {
+                clozeSuggestion = suggestFromVerdicts(cloze.verdicts);
+                this.drawClozeResult(cloze.verdicts);
+                this.drawTypeInAiBox(
+                    sessionData,
+                    "",
+                    reviewMode,
+                    settings,
+                    buildClozeAiPayload(
+                        sessionData.cardData.currentCard.front,
+                        cloze.answers,
+                        cloze.typed,
+                    ),
+                );
+            }
+        }
 
         // Show response buttons
         this.response.showRatingButtons(
@@ -478,7 +556,7 @@ export class CardContainer {
         this.plugin.uiManager.setSRViewInFocus(true);
         // Highlight the grade suggested by the typed answer (never Easy: that is the learner's call)
         const suggested = this.response.markSuggested(
-            comparison?.suggestion ?? null,
+            comparison?.suggestion ?? clozeSuggestion,
             reviewMode === FlashcardReviewMode.Cram,
         );
         (suggested ?? this.response.againButton).buttonEl.focus();
@@ -490,14 +568,18 @@ export class CardContainer {
         typed: string,
         reviewMode: FlashcardReviewMode,
         settings: SRSettings,
+        /** cloze cards: numbered blanks instead of the card's front/back */
+        override?: { question: string; expected: string; typed: string },
     ): void {
         const box = this.content.createDiv({ cls: "sr-typein-ai" });
         const button = box.createEl("button", {
             cls: "sr-typein-ai-button",
             text: msg("AI_ANSWER_BUTTON"),
         });
-        const question = sessionData.cardData.currentCard.front;
-        const expected = sessionData.cardData.currentCard.back;
+        this.aiNotePath = sessionData.currentNote.filePath;
+        const question = override?.question ?? sessionData.cardData.currentCard.front;
+        const expected = override?.expected ?? sessionData.cardData.currentCard.back;
+        const answerText = override?.typed ?? typed;
 
         const run = async (silent: boolean) => {
             const ai = this.plugin.commandManager.aiService;
@@ -509,11 +591,11 @@ export class CardContainer {
                 text: msg("AI_ANSWER_WORKING", { model: ai.model }),
             });
             try {
-                const review = await ai.reviewAnswer(question, expected, typed);
+                const review = await ai.reviewAnswer(question, expected, answerText);
                 if (token !== this.typeInAiToken) return; // another card is shown now
                 status.remove();
                 button.remove();
-                this.drawTypeInAiResult(box, review, reviewMode, question, expected, typed);
+                this.drawTypeInAiResult(box, review, reviewMode, question, expected, answerText);
             } catch (e) {
                 if (token !== this.typeInAiToken) return;
                 status.remove();
@@ -546,16 +628,16 @@ export class CardContainer {
             cls: ["sr-typein-verdict", `sr-typein-${review.grade}`],
             text: msg(key),
         });
-        if (review.summary !== "") box.createDiv({ cls: "sr-typein-line", text: review.summary });
+        if (review.summary !== "") this.richText(box, "sr-typein-line", review.summary);
         if (review.missing.length > 0) {
             const line = box.createDiv({ cls: "sr-typein-line" });
             line.createSpan({ cls: "sr-typein-label", text: msg("STUDY_TYPEIN_MISSING") });
-            line.createSpan({ cls: "sr-typein-missing", text: review.missing.join(" · ") });
+            this.richText(line, "sr-typein-missing", review.missing.join(" · "), true);
         }
         if (review.wrong.length > 0) {
             const line = box.createDiv({ cls: "sr-typein-line" });
             line.createSpan({ cls: "sr-typein-label", text: msg("AI_ANSWER_WRONG_LABEL") });
-            line.createSpan({ cls: "sr-typein-missing", text: review.wrong.join(" · ") });
+            this.richText(line, "sr-typein-missing", review.wrong.join(" · "), true);
         }
         box.createDiv({ cls: "sr-typein-label", text: msg("AI_ANSWER_WARNING") });
         // Re-suggest the grade from the AI verdict; rating is still the learner's click.
@@ -570,6 +652,21 @@ export class CardContainer {
                 () => void this.runExplain(box, explain, question, expected, typed),
             );
         }
+    }
+
+    /** AI text may contain LaTeX ($…$): render it as markdown, otherwise show it as plain text. */
+    private richText(parent: HTMLElement, cls: string, text: string, inline = false): void {
+        const el = parent.createDiv({ cls });
+        if (inline) el.setCssProps({ display: "inline-block", "vertical-align": "top" });
+        if (!/\$|\\[a-zA-Z]/.test(text)) {
+            el.setText(text);
+            return;
+        }
+        void new RenderMarkdownWrapper(
+            this.app,
+            this.plugin,
+            this.aiNotePath,
+        ).renderMarkdownWrapper(text, el, TextDirection.Unspecified);
     }
 
     private async runExplain(
@@ -593,7 +690,7 @@ export class CardContainer {
             status.remove();
             button.remove();
             box.createDiv({ cls: "sr-typein-line", text: msg("AI_ANSWER_EXPLAIN_TITLE") });
-            box.createDiv({ cls: "sr-typein-line", text });
+            this.richText(box, "sr-typein-line", text);
         } catch (e) {
             if (token !== this.typeInAiToken) return;
             status.remove();

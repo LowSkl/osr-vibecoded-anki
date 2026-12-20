@@ -139,3 +139,27 @@ boundaries (`$PV=$==$\nu RT$== $=$ ==$\frac{m}{M}RT$==`), both for Obsidian revi
 formula; when closing, the first two `=` close it. Formulas with an odd number of `==` markers (for example
 a programming-style `$a == b$`) are left untouched. Your note is never rewritten: this happens only while
 the cards are being built.
+
+## Cloze blanks you type into
+
+With **Convert cloze patterns to inputs** (_Settings → Flashcards_) a cloze card shows an input for every
+blank. After you reveal the answer each blank is judged and coloured:
+
+- **Green**: right. **Orange**: a near miss (a typo in a word). **Red, struck through**: wrong; what you
+  typed is shown before the correct answer.
+- Words are compared **ignoring case, punctuation, `ё/е` and accents**.
+- **Formulas** are compared as LaTeX the way you would type them: `$`, spaces, `\dfrac`/`\frac`,
+  `\cdot`/`*`, `{2}`/`2` and `\text{…}` wrappers do not matter, but a different symbol, index or exponent does.
+  You type `\frac{mv^2}{2}`, not what the formula looks like when rendered.
+- A summary line shows `Blanks correct: x/n` and the matching rating button is **highlighted** (never
+  _Easy_, and never pressed for you), like for typed answers on normal cards.
+
+The AI check works here too: the button **Check meaning with AI** (and the automatic check, if enabled)
+sends the sentence with numbered blanks, the right answers and yours, and judges each blank, formulas by
+mathematical equivalence. Its verdict re-highlights the rating button.
+
+### Formula answers on normal cards
+
+If a normal card's answer is a formula, the typed answer is not compared word by word (that would list
+`\Delta`, `\frac` as "missing words"). An exact formula match is accepted; otherwise you get a note and the AI
+check. AI feedback is rendered as markdown, so formulas in `$…$` display properly.

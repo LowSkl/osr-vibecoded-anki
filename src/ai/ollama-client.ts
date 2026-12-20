@@ -178,6 +178,18 @@ export function parseEnvelope(text: string): Record<string, unknown> {
  * Pulls JSON out of a model reply. Models like to wrap JSON in markdown fences or add a sentence
  * before/after it, so try progressively more forgiving readings.
  */
+/**
+ * Models write LaTeX inside JSON strings with single backslashes (\Delta, \frac, \nu), which is
+ * not valid JSON (or, worse, parses as a tab/newline/form feed). This doubles every backslash that
+ * does not start a real JSON escape; `\n`, `\t` ... only count as escapes when no lowercase letter follows.
+ */
+export function repairBackslashes(json: string): string {
+    return json.replace(
+        /\\(\\|"|\/|u[0-9a-fA-F]{4}|[bfnrt](?![a-z])|)/g,
+        (match: string, escape: string) => (escape === "" ? "\\\\" : match),
+    );
+}
+
 export function extractJson(text: string): unknown {
     const trimmed = text.trim();
     const candidates: string[] = [trimmed];
@@ -193,7 +205,7 @@ export function extractJson(text: string): unknown {
         candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
     }
 
-    for (const candidate of candidates) {
+    for (const candidate of candidates.flatMap((c) => [repairBackslashes(c), c])) {
         try {
             return JSON.parse(candidate);
         } catch {

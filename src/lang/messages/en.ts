@@ -353,6 +353,9 @@ export const EN_MESSAGES = {
     STATS_MASTERY_ACCURACY: "Accuracy, %",
     STATS_MASTERY_TABLE_ACCURACY: "Accuracy",
     // ---- Study: weak session + poem trainer ----
+    STUDY_CLOZE_RESULT: "Blanks correct: ${ok}/${n}",
+    STUDY_TYPEIN_FORMULA_NOTE:
+        "The answer is a formula, so it is not compared word by word. Check the meaning with AI or compare it with the answer below.",
     STUDY_CMD_LEECH: "Review leech cards (cards you keep failing)",
     STUDY_SESSION_NONE: "No matching cards are due right now.",
     STUDY_SUMMARY_MISTAKES: "Cards you missed",
