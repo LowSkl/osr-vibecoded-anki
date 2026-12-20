@@ -25,6 +25,8 @@ This fork adds study tools, local AI, learning analytics, gamification and a two
 - **Anki**: [content and review-history sync, deck copies, cleanup tools, difference report](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/anki-sync.md)
 - **Reference**: [all settings and commands](https://github.com/LowSkl/osr-vibecoded-anki/blob/main/docs/docs/en/fork-settings.md)
 
+P.S: due to tags sync problem (anki doesn't support multiple decks containing one card) - plugin creates deck by first tag (no-duplicates mode)
+
 <br/>
 
 ## Features⚡
